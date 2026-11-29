@@ -1,10 +1,11 @@
 import { useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import type { EditorMenu } from '../extension-api/editor-extension';
 import { Icon } from './Icon';
 import { THEMES, WORKSPACES, WORKSPACE_DETAILS, type Dock, type Theme, type WorkspaceView } from './editor-preferences';
+import { errorText } from './extension-host';
 import type { ArtworkEditor } from './useArtworkEditor';
 import { usePopoverDismissal } from './usePopoverDismissal';
 
-type Menu = 'file' | 'edit' | 'view' | 'help';
 const DOCK_NAMES = { left: 'Tile browser', right: 'Inspector' } as const;
 const SOURCE_CODE = 'https://github.com/lamia-zamia/herringbone-editor';
 
@@ -19,6 +20,7 @@ interface EditorChromeProps {
   theme: Theme;
   docks: Record<Dock, boolean>;
   editor: ArtworkEditor;
+  menus: readonly EditorMenu[];
   onOpen: () => void;
   onNew: () => void;
   onSave: () => void;
@@ -27,15 +29,17 @@ interface EditorChromeProps {
   onWorkspace: (workspace: WorkspaceView) => void;
   onTheme: (theme: Theme) => void;
   onToggleDock: (dock: Dock) => void;
+  onMenuError: (message: string | null) => void;
 }
 
 export function EditorChrome({
-  fileName, hasDocument, dirty, canSave, canExport, canRestore, workspace, theme, docks, editor,
-  onOpen, onNew, onSave, onExport, onRestore, onWorkspace, onTheme, onToggleDock,
+  fileName, hasDocument, dirty, canSave, canExport, canRestore, workspace, theme, docks, editor, menus,
+  onOpen, onNew, onSave, onExport, onRestore, onWorkspace, onTheme, onToggleDock, onMenuError,
 }: EditorChromeProps) {
   const id = useId();
   const header = useRef<HTMLElement>(null);
-  const [openMenu, setOpenMenu] = useState<Menu | null>(null);
+  const latestMenuAction = useRef(0);
+  const [openMenu, setOpenMenu] = useState<string | null>(null);
 
   const fileShortcut = useEffectEvent((event: globalThis.KeyboardEvent) => {
     if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
@@ -79,14 +83,14 @@ export function EditorChrome({
     }
   };
 
-  const menu = (name: Menu, label: string, contents: ReactNode) => (
-    <div className="menu-anchor">
+  const menu = (name: string, label: string, contents: ReactNode) => (
+    <div className="menu-anchor" key={name}>
       <button type="button" className="chrome-button"
-        id={id + name + '-trigger'} data-editor-menu={name} aria-expanded={openMenu === name} aria-controls={id + name}
+        id={id + name + '-trigger'} data-editor-menu={name} aria-expanded={openMenu === name} aria-controls={id + name + '-popup'}
         onClick={() => setOpenMenu(openMenu === name ? null : name)}>
         {label}
       </button>
-      <div id={id + name} className="editor-menu" data-editor-popup={openMenu === name || undefined} hidden={openMenu !== name}>
+      <div id={id + name + '-popup'} className="editor-menu" data-editor-popup={openMenu === name || undefined} hidden={openMenu !== name}>
         {contents}
       </div>
     </div>
@@ -125,6 +129,20 @@ export function EditorChrome({
               onClick={() => run(() => onTheme(choice))}>{choice}</button>
           ))}
         </>)}
+        {menus.map(({ id, label, actions }) => menu('extension-' + id, label, actions.map(({ label: actionLabel, run: runAction }) => (
+          <button type="button" key={actionLabel} onClick={async () => {
+            const actionNumber = ++latestMenuAction.current;
+            close(true);
+            onMenuError(null);
+            try {
+              await runAction();
+            } catch (error) {
+              if (actionNumber === latestMenuAction.current) {
+                onMenuError('Menu "' + label + '" action "' + actionLabel + '" failed. ' + errorText(error));
+              }
+            }
+          }}>{actionLabel}</button>
+        ))))}
         {menu('help', 'Help', <>
           <a className="button" href={SOURCE_CODE} target="_blank" rel="noopener" onClick={() => close(true)}>Source code</a>
           <a className="button" href={import.meta.env.DEV ? SOURCE_CODE + '/blob/main/LICENSE' : import.meta.env.BASE_URL + 'LICENSE.txt'}

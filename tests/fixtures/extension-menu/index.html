@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Extension menu test</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <output aria-label="Action result"></output>
+    <button type="button" id="reject-pending">Reject pending action</button>
+    <script type="module">
+      import { mountEditor } from '../../../src/app/mount-editor';
+
+      const result = document.querySelector('output');
+      const rejectPending = document.querySelector('#reject-pending');
+      let runs = 0;
+      const menu = {
+        id: 'test-menu',
+        label: 'Test menu',
+        actions: [
+          { label: 'Record focus', run: () => { result.value = `${++runs}: ${document.activeElement.textContent}`; } },
+          { label: 'Throw', run: () => { throw new Error('Test synchronous failure'); } },
+          { label: 'Wait to reject', run: () => new Promise((_, reject) => {
+            rejectPending.addEventListener('click', () => reject(new Error('Test delayed failure')), { once: true });
+          }) },
+          { label: 'Reject', run: () => Promise.reject(new Error('Test asynchronous failure')) },
+        ],
+      };
+      const menus = [menu, { id: 'test-menu-trigger', label: 'Second menu', actions: menu.actions.slice(0, 1) }];
+      const invalid = new URLSearchParams(location.search).get('invalid');
+      if (invalid === 'id') menus.push({ ...menu, id: 'invalid id' });
+      if (invalid === 'duplicate-id') menus.push(menu);
+      if (invalid === 'duplicate-label') menus.push({ ...menu, id: 'duplicate-label', actions: [menu.actions[0], menu.actions[0]] });
+
+      try {
+        mountEditor([], menus);
+      } catch (error) {
+        result.value = error.message;
+      }
+    </script>
+  </body>
+</html>

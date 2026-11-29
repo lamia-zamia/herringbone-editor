@@ -32,7 +32,7 @@ export function createTileSelector() {
   };
 }
 
-function errorText(error: unknown): string {
+export function errorText(error: unknown): string {
   try {
     return String(error);
   } catch {

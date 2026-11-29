@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { compatibleSlots } from '../core/connectors';
 import type { SlotIndex, Tileset } from '../core/tileset';
 import { inspectDraft } from '../format-stb/atlas-draft';
-import type { EditorExtension } from '../extension-api/editor-extension';
+import type { EditorExtension, EditorMenu } from '../extension-api/editor-extension';
 import { ArtworkToolbar } from './ArtworkToolbar';
 import { AtlasSummary } from './AtlasSummary';
 import { AtlasView } from './AtlasView';
@@ -22,11 +22,12 @@ import { useArtworkEditor } from './useArtworkEditor';
 import { useDocumentFiles } from './useDocumentFiles';
 import { useMapGeneration } from './useMapGeneration';
 
-export function App({ extensions }: { extensions: readonly EditorExtension[] }) {
+export function App({ extensions, menus }: { extensions: readonly EditorExtension[]; menus: readonly EditorMenu[] }) {
   const [selectedTileId, setSelectedTileId] = useState<string | null>(null);
   const [selectedSlot, setSelectedSlot] = useState<SlotIndex | null>(null);
   const [workspaceView, setWorkspaceView] = useState<WorkspaceView>('atlas');
   const [creating, setCreating] = useState(false);
+  const [menuError, setMenuError] = useState<string | null>(null);
   const [preferences, setPreferences] = useState(readEditorPreferences);
   const [workspaceControls, setWorkspaceControls] = useState<HTMLDivElement | null>(null);
   const [seamInspector, setSeamInspector] = useState<HTMLDivElement | null>(null);
@@ -111,7 +112,7 @@ export function App({ extensions }: { extensions: readonly EditorExtension[] }) 
         canRestore={!draft && Boolean(lastRecovery)} workspace={workspaceView} theme={preferences.theme} docks={docks} editor={editor}
         onOpen={() => fileInput.current?.click()} onNew={startTemplate} onSave={() => void files.save()} onExport={files.exportPng} onRestore={() => void files.load()}
         onWorkspace={changeWorkspace} onTheme={(theme) => setPreferences((previous) => ({ ...previous, theme }))}
-        onToggleDock={toggleDock} />
+        onToggleDock={toggleDock} menus={menus} onMenuError={setMenuError} />
       <input ref={fileInput} type="file" accept=".png,.json,image/png,application/json" hidden
         onChange={(event) => {
           const file = event.target.files?.[0];
@@ -241,9 +242,10 @@ export function App({ extensions }: { extensions: readonly EditorExtension[] }) 
           </>}
         </aside>
       </div>
-      {(fileError || recoveryError || layoutIssues || extensionErrors || footerDiagnostics.length > 0) && (
+      {(fileError || menuError || recoveryError || layoutIssues || extensionErrors || footerDiagnostics.length > 0) && (
         <footer className="status">
           {fileError && <p role="alert">{fileError}</p>}
+          {menuError && <p role="alert">{menuError}</p>}
           {recoveryError && <p role="status">{recoveryError}</p>}
           {layoutIssues && (
             <p>PNG export requires layout repairs. <button type="button" onClick={() => changeWorkspace('authoring')}>Review layout</button></p>

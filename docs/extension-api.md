@@ -15,6 +15,10 @@ mountEditor([myExtension]);
 
 The page needs a `<div id="root">`. Registration is static, at build time. The generic application uses `mountEditor([])`. Extension IDs must be unique within the mounted list.
 
+Pass an optional second argument to add menus between View and Help. Each menu needs a unique `id`, a `label`, and an `actions` array of `{ label, run }` entries. Menu IDs use letters, digits, hyphens or underscores. Action labels must be unique within a menu. Invalid IDs, duplicate IDs and duplicate action labels make `mountEditor` throw before rendering.
+
+The editor closes the menu and restores focus to its trigger before calling `run`. Callbacks return `void` or `Promise<void>`. If the most recently started custom menu action throws or rejects, the editor shows the menu name, action label and error in the footer. Starting another custom menu action clears the previous message and suppresses later errors from earlier actions. These commands can open application dialogs. Document edits use the undoable extension tool contract below.
+
 ## Downstream setup
 
 ```bash

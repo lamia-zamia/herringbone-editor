@@ -4,6 +4,15 @@ import type { Tile, TilesetConfig } from '../core/tileset';
 
 export type JsonValue = null | boolean | number | string | readonly JsonValue[] | { readonly [key: string]: JsonValue };
 
+export interface EditorMenu {
+  readonly id: string;
+  readonly label: string;
+  readonly actions: readonly {
+    readonly label: string;
+    readonly run: () => void | Promise<void>;
+  }[];
+}
+
 export interface ProjectStateCodec<State> {
   readonly version: number;
   readonly initial: State;
@@ -85,6 +94,17 @@ function checkPartIds(parts: readonly { readonly id: string }[], name: string): 
 
 export function checkExtensionIds(extensions: readonly EditorExtension[]): void {
   checkPartIds(extensions, 'extension');
+}
+
+export function checkMenus(menus: readonly EditorMenu[]): void {
+  checkPartIds(menus, 'menu');
+  for (const { id, actions } of menus) {
+    const labels = new Set<string>();
+    for (const { label } of actions) {
+      if (labels.has(label)) throw new Error('Duplicate action label "' + label + '" in menu "' + id + '".');
+      labels.add(label);
+    }
+  }
 }
 
 function register<State>(definition: ExtensionCallbacks<State>, initial: State, codec?: ProjectStateCodec<State>): EditorExtension {
