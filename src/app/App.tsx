@@ -22,7 +22,11 @@ import { useArtworkEditor } from './useArtworkEditor';
 import { useDocumentFiles } from './useDocumentFiles';
 import { useMapGeneration } from './useMapGeneration';
 
-export function App({ extensions, menus }: { extensions: readonly EditorExtension[]; menus: readonly EditorMenu[] }) {
+export function App({ extensions, menus, validationRevision }: {
+  extensions: readonly EditorExtension[];
+  menus: readonly EditorMenu[];
+  validationRevision: number;
+}) {
   const [selectedTileId, setSelectedTileId] = useState<string | null>(null);
   const [selectedSlot, setSelectedSlot] = useState<SlotIndex | null>(null);
   const [workspaceView, setWorkspaceView] = useState<WorkspaceView>('atlas');
@@ -33,7 +37,7 @@ export function App({ extensions, menus }: { extensions: readonly EditorExtensio
   const [seamInspector, setSeamInspector] = useState<HTMLDivElement | null>(null);
   const [authoringDetails, setAuthoringDetails] = useState<HTMLDivElement | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
-  const editor = useArtworkEditor(extensions);
+  const editor = useArtworkEditor(extensions, validationRevision);
   const { session, artwork, extensionHost, dispatch, strokeActive, store } = editor;
   const draft = session?.current.draft;
   const mapSettings = session?.current.mapSettings;

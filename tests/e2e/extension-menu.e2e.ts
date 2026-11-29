@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { createServer, type ViteDevServer } from 'vite';
 
@@ -92,4 +93,40 @@ test('ignores an earlier action rejection after a newer action succeeds', async 
   // Give the rejection handler and React a chance to render an alert before asserting its absence.
   await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('refreshes external diagnostics while preserving unsaved artwork and history', async ({ page }) => {
+  await page.goto(fixtureUrl);
+  const menu = page.getByRole('button', { name: 'Test menu', exact: true });
+  const atlas = page.getByRole('img', { name: 'Tileset atlas artwork' });
+  const readout = page.locator('.pixel-readout');
+  const fileName = page.locator('.editor-filename');
+  const footer = page.getByRole('contentinfo');
+  await page.locator('input[type=file]').setInputFiles(fileURLToPath(new URL('../fixtures/atlas/corner-full.png', import.meta.url)));
+  await expect(atlas).toBeVisible();
+  const pixelPosition = () => atlas.evaluate((canvas: HTMLCanvasElement) => {
+    const zoom = canvas.getBoundingClientRect().width / canvas.width;
+    return { x: 2.5 * zoom, y: 4.5 * zoom };
+  });
+  await atlas.hover({ position: await pixelPosition() });
+  await expect(readout).toHaveText(/x 2, y 4 · RGBA .* · H0$/);
+  const original = await readout.textContent();
+  await page.keyboard.press('b');
+  await atlas.click({ position: await pixelPosition() });
+  await expect(fileName).toHaveText('corner-full.png · Unsaved');
+  const edited = await readout.textContent();
+  expect(edited).not.toBe(original);
+
+  await menu.click();
+  await page.getByRole('button', { name: 'Toggle validation' }).click();
+  await footer.getByText('2 diagnostics', { exact: true }).click();
+  await expect(footer.getByText('External validation enabled.')).toBeVisible();
+  await atlas.hover({ position: await pixelPosition() });
+  await expect(readout).toHaveText(edited ?? '');
+  await expect(fileName).toHaveText('corner-full.png · Unsaved');
+
+  await page.keyboard.press('Control+z');
+  await expect(readout).toHaveText(original ?? '');
+  await expect(fileName).toHaveText('corner-full.png');
+  await expect(footer.getByText('External validation enabled.')).toBeVisible();
 });

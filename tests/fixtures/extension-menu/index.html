@@ -10,10 +10,18 @@
     <button type="button" id="reject-pending">Reject pending action</button>
     <script type="module">
       import { mountEditor } from '../../../src/app/mount-editor';
+      import { defineExtension } from '../../../src/extension-api/editor-extension';
 
       const result = document.querySelector('output');
       const rejectPending = document.querySelector('#reject-pending');
       let runs = 0;
+      let validationEnabled = false;
+      const validation = defineExtension({
+        id: 'test-validation',
+        validate: () => validationEnabled
+          ? [{ severity: 'info', code: 'test-validation.enabled', message: 'External validation enabled.' }]
+          : [],
+      });
       const menu = {
         id: 'test-menu',
         label: 'Test menu',
@@ -23,6 +31,10 @@
           { label: 'Wait to reject', run: () => new Promise((_, reject) => {
             rejectPending.addEventListener('click', () => reject(new Error('Test delayed failure')), { once: true });
           }) },
+          { label: 'Toggle validation', run: () => {
+            validationEnabled = !validationEnabled;
+            editor.refreshValidation();
+          } },
           { label: 'Reject', run: () => Promise.reject(new Error('Test asynchronous failure')) },
         ],
       };
@@ -32,8 +44,9 @@
       if (invalid === 'duplicate-id') menus.push(menu);
       if (invalid === 'duplicate-label') menus.push({ ...menu, id: 'duplicate-label', actions: [menu.actions[0], menu.actions[0]] });
 
+      let editor;
       try {
-        mountEditor([], menus);
+        editor = mountEditor([validation], menus);
       } catch (error) {
         result.value = error.message;
       }

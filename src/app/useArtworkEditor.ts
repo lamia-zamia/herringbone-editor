@@ -19,12 +19,12 @@ export type PaintColourTarget = 'foreground' | 'secondary';
 export const BUILT_IN_TOOLS: readonly BuiltInTool[] = ['inspect', 'pencil', 'eraser', 'fill', 'eyedropper', 'select'];
 const SHORTCUT_TO_TOOL = new Map(BUILT_IN_TOOLS.map((name) => [ARTWORK_TOOLS[name].shortcut.toLowerCase(), name]));
 
-export function useArtworkEditor(extensions: readonly EditorExtension[]) {
+export function useArtworkEditor(extensions: readonly EditorExtension[], validationRevision: number) {
   const [store] = useState(createDocumentStore);
   const { dispatch, subscribe, getState } = store;
   const state = useSyncExternalStore(subscribe, getState);
   const { session } = state;
-  const extensionHost = useExtensionHost(extensions, session, store);
+  const extensionHost = useExtensionHost(extensions, session, store, validationRevision);
   const [tool, setTool] = useState<ArtworkTool>('inspect');
   const [paintColours, setPaintColours] = useState({ foreground: 0x000000ff, secondary: 0xffffffff });
   const [recentColours, setRecentColours] = useState<readonly number[]>([]);

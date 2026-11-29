@@ -10,7 +10,9 @@ export interface RegisteredTool {
   readonly tool: EditorExtension['tools'][number];
 }
 
-export function useExtensionHost(extensions: readonly EditorExtension[], session: DocumentSession | null, store: DocumentStore) {
+export function useExtensionHost(
+  extensions: readonly EditorExtension[], session: DocumentSession | null, store: DocumentStore, validationRevision: number,
+) {
   const [selectTile] = useState(createTileSelector);
   const [selectOverlays] = useState(createOverlaySelector);
   const [hiddenOverlays, setHiddenOverlays] = useState<ReadonlySet<string>>(() => new Set());
@@ -34,7 +36,8 @@ export function useExtensionHost(extensions: readonly EditorExtension[], session
   [extensions, hiddenOverlays, tiles, extensionState, selectOverlays]);
   const validation = useMemo(() => config && extensionState
     ? validateWithExtensions(extensions, { config, tiles }, extensionState) : [],
-  [extensions, config, tiles, extensionState]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- Validators can read external data changed by the host.
+  [extensions, config, tiles, extensionState, validationRevision]);
 
   const clickTool = ({ extension, tool }: RegisteredTool, tile: Tile, x: number, y: number) => {
     const active = store.getState().session;

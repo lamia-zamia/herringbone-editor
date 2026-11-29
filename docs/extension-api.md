@@ -19,6 +19,8 @@ Pass an optional second argument to add menus between View and Help. Each menu n
 
 The editor closes the menu and restores focus to its trigger before calling `run`. Callbacks return `void` or `Promise<void>`. If the most recently started custom menu action throws or rejects, the editor shows the menu name, action label and error in the footer. Starting another custom menu action clears the previous message and suppresses later errors from earlier actions. These commands can open application dialogs. Document edits use the undoable extension tool contract below.
 
+`mountEditor` returns `{ refreshValidation }`. After publishing a new snapshot of external data used by validators, call `refreshValidation()` to schedule new diagnostics for the open document. The refresh preserves the current project, undo history, and editor view.
+
 ## Downstream setup
 
 ```bash
@@ -86,7 +88,7 @@ Every tile an extension receives carries its current edited pixels in `tile.pixe
 
 Return a nonnegative safe integer from `estimateBytes`. Include backing buffers and collection entries. Count the full backing buffer of any view that keeps the buffer alive. The editor measures each state once and charges both states when an edit replaces one, so shared data may be counted more than once. Use a cheap estimate independent of the saved representation. The editor rejects an extension edit that exceeds the history budget so each accepted tool action has an undo step.
 
-Overlays and validators run synchronously on the main thread. The host reuses overlay results while the tile and extension state are unchanged, so callbacks should depend only on their arguments. Whole-tileset validators rerun when the configuration, visible artwork or extension state changes.
+Overlays and validators run synchronously on the main thread. The host reuses overlay results while the tile and extension state are unchanged, so overlays should depend only on their arguments. Whole-tileset validators rerun on `refreshValidation()` and when the configuration, visible artwork or extension state changes. Invalidate any extension-owned diagnostic cache when publishing a new external snapshot.
 
 ## Project data
 
