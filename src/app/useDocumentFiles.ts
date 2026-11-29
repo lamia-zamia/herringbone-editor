@@ -83,8 +83,12 @@ export function useDocumentFiles(extensions: readonly EditorExtension[], store: 
       const settled = store.dispatch({ type: 'finish' }).session;
       if (!settled) return;
       const latest = snapshotFor(settled);
-      if (!latest) throw new Error('The current changes could not be saved for recovery. Undo the extension change that caused the error before opening another document.');
-      if (!await persist(latest)) throw new Error('The current changes could not be saved for recovery.');
+      if (latest) {
+        if (!await persist(latest)) throw new Error('The current changes could not be saved for recovery.');
+      } else if (!window.confirm('An extension error prevents recovery for ' + settled.fileName
+        + '. Discard its unsaved changes and open the replacement?')) {
+        return;
+      }
       signal.throwIfAborted();
       if (store.getState().session !== settled) {
         throw new Error('The current document changed while saving its recovery snapshot. Open the other document again when editing is finished.');
@@ -206,7 +210,11 @@ export function useDocumentFiles(extensions: readonly EditorExtension[], store: 
 
   const rebuild = () => {
     try {
-      store.dispatch({ type: 'rebuild' });
+      const before = store.getState();
+      const after = store.dispatch({ type: 'rebuild' }, () => window.confirm(
+        'This rebuild exceeds the undo history limit and cannot be undone. Continuing will clear all undo and redo history. Rebuild anyway?',
+      ));
+      if (before === after) return false;
       setFileError(null);
       setDiagnostics([]);
       return true;

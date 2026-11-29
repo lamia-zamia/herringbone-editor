@@ -17,7 +17,7 @@ Select a workspace in the button group alongside the File, Edit, and View menus.
 |---|---|
 | Atlas | the whole atlas, with tile outlines and the header marked in magenta at the top right |
 | Map | a generated herringbone map. Click a placement to select its source and outline every instance. |
-| Seams | the selected tile and all six neighbour positions in one fitted view. Click a neighbour or choose its position in the inspector to see the compatible tiles. Select a candidate to swap it in for this preview. |
+| Seams | the selected tile and all six neighbour positions in one fitted view. Click a neighbour or choose its position in the inspector to see matching tiles. **Map-eligible matches** have a centre and neighbour that can both be used for generation. **Symbolic matches only** share the required connector labels and are available for inspecting draft assignments. Select any match to swap it in for this preview. |
 | Authoring | the target layout with clickable tiles, empty slots and conflicts. Use **Layout settings** for the tileset-wide configuration. |
 
 The buttons at either end of the workspace bar fold and reopen the tile browser and inspector independently. The editor remembers those choices for each workspace. Set **View → Appearance** to **System**, **Light**, or **Dark**. System follows the device setting.
@@ -51,7 +51,7 @@ Extensions can add their own tools, and overlay checkboxes, to the same toolbar.
 | Ctrl+S (⌘S) | save the project |
 | Escape | clear the area selection |
 
-Canvas and edit shortcuts are ignored while a form field has focus. Undo covers painting, label and variant changes, artwork swaps, tile removal, atlas rebuilds, map settings and extension tool actions. History lasts for the open session and retains up to 256 commands within an estimated memory budget of 96 MiB. Older steps expire when either limit is reached.
+Canvas and edit shortcuts are ignored while a form field has focus. Undo covers painting, label and variant changes, artwork swaps, tile removal, atlas rebuilds, map settings and extension tool actions. History lasts for the open session and retains up to 256 commands within an estimated memory budget of 96 MiB. Older steps expire when either limit is reached. If the rebuild's undo entry would exceed the entire budget, the editor asks for confirmation before applying the rebuild and clearing undo and redo history.
 
 ## Map preview
 
@@ -68,11 +68,11 @@ The preview uses every tile whose connector labels are in range, and needs at le
 
 **File → Save project…** downloads `<name>.wang.json`, including drafts with layout issues. The file holds the artwork atlas as a lossless PNG, stable tile IDs and assignments, the target layout, the guide setting, the map settings and any extension data. **Unsaved** clears when the downloaded revision is the current one or when undo or redo returns to it. Saving during a stroke includes the paint at the moment you request the download. Further paint in that stroke is a separate undo step.
 
-The start screen offers unsaved recovery snapshots and up to five clean ones. **Restore last session** opens this tab's last available snapshot, or the newest one in this browser. A restored document is marked unsaved if it still needs a project download.
+The start screen offers unsaved recovery snapshots and recent clean ones. When the browser supports recovery locks, automatic cleanup keeps up to five recent clean snapshots and preserves any additional snapshots in use by an open document or a pending write. **Restore last session** opens this tab's last available snapshot, or the newest one in this browser. A restored document is marked unsaved if it still needs a project download.
 
 Restoring a snapshot opens a separate working copy and keeps the source snapshot. Use **Discard** beside an obsolete snapshot on the start screen to remove it from browser storage. If the snapshot is in use, switch away from its document or close its tab and wait for pending writes to finish before retrying.
 
-When you confirm replacement of an unsaved document, the editor waits for its latest recovery snapshot. If the write fails, the document stays open so you can save it or undo the changes. If browser storage fills up, the editor tries to free space from clean snapshots and reports any write it still cannot complete.
+When you confirm replacement of an unsaved document, the editor waits for its latest recovery snapshot. If the write fails, the document stays open so you can save it or undo the changes. If browser storage fills up, the editor tries to free space from clean snapshots and reports any write it still cannot complete. If an extension error prevents the editor from creating a snapshot, a second confirmation lets you discard the unsaved changes and open the replacement. Cancel to keep editing the current document or export its artwork as PNG if the layout is exportable.
 
 **Export PNG…** downloads `<name>-edited.png`. It is enabled only when the draft is exportable:
 

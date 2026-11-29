@@ -17,6 +17,7 @@ interface NeighbourViewProps {
   tileset: Tileset;
   editor: ArtworkEditor;
   tile: Tile;
+  generationTiles: readonly Tile[] | undefined;
   inspectorTarget?: HTMLElement | null;
 }
 
@@ -41,7 +42,7 @@ function location(rect: Rect, centre: Rect): string {
   }
 }
 
-export function NeighbourView({ tileset, tile, editor, inspectorTarget }: NeighbourViewProps) {
+export function NeighbourView({ tileset, tile, editor, generationTiles, inspectorTarget }: NeighbourViewProps) {
   const { mode, shortSide } = tileset.config;
   const positions = useMemo(() => neighbourPositions(mode, tile.orientation), [mode, tile.orientation]);
   const options = useMemo(() => neighbourChoices(tileset, tile, positions), [tileset, tile, positions]);
@@ -79,6 +80,21 @@ export function NeighbourView({ tileset, tile, editor, inspectorTarget }: Neighb
   }, [tileset, tile, positions, shortSide, choices, options]);
 
   const active = context.neighbours.find(({ key }) => key === selectedPosition) ?? context.neighbours[0];
+  const generationEligible = useMemo(() => new Set(generationTiles), [generationTiles]);
+  const centreEligible = generationEligible.has(tile);
+  const mapMatches: Tile[] = [];
+  const symbolicMatches: Tile[] = [];
+  for (const candidate of active?.candidates ?? []) {
+    (centreEligible && generationEligible.has(candidate) ? mapMatches : symbolicMatches).push(candidate);
+  }
+  const matchGroups = [
+    { label: 'Map-eligible matches', tiles: mapMatches, description: null },
+    {
+      label: 'Symbolic matches only',
+      tiles: symbolicMatches,
+      description: 'Their labels match for seam inspection. Map generation excludes these pairings.',
+    },
+  ];
 
   const outlines = useMemo(() => {
     const occupied = context.neighbours.flatMap(({ tile, rect, key }) => tile
@@ -117,13 +133,19 @@ export function NeighbourView({ tileset, tile, editor, inspectorTarget }: Neighb
         </select>
       </label>
       <p className="muted seam-contacts">Contacts {describeContacts(active.position)}</p>
+      {!centreEligible && <p className="muted">The centre tile is excluded from map generation.</p>}
       {context.diagnostics.length > 0 && <DiagnosticList diagnostics={context.diagnostics} />}
-      <h3>Compatible tiles <span className="muted">{active.candidates.length}</span></h3>
       {active.candidates.length > 0 ? (
-        <TileGrid key={active.key} tiles={active.candidates} artwork={editor.artwork}
-          rangeLabel="Compatible tile range"
-          roleOf={(candidate) => candidate.id === active.tile?.id ? 'highlighted' : 'plain'}
-          onSelect={(candidate) => setChoices((previous) => ({ ...previous, [active.key]: candidate.id }))} />
+        matchGroups.map(({ label, tiles, description }) => tiles.length > 0 && (
+          <section key={label} aria-label={label}>
+            <h3>{label} <span className="muted">{tiles.length}</span></h3>
+            {description && <p className="muted">{description}</p>}
+            <TileGrid key={active.key} tiles={tiles} artwork={editor.artwork}
+              rangeLabel={label + ' tile range'}
+              roleOf={(candidate) => candidate.id === active.tile?.id ? 'highlighted' : 'plain'}
+              onSelect={(candidate) => setChoices((previous) => ({ ...previous, [active.key]: candidate.id }))} />
+          </section>
+        ))
       ) : (
         <p className="muted">No tile matches these connectors.</p>
       )}

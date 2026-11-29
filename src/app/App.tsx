@@ -181,6 +181,7 @@ export function App({ extensions }: { extensions: readonly EditorExtension[] }) 
                 />
               ) : selectedTile ? (
                 <NeighbourView key={String(session?.id) + ':' + selectedTile.id} tileset={tileset} tile={selectedTile} editor={editor}
+                  generationTiles={generationTiles}
                   inspectorTarget={docks.right ? seamInspector : null} />
               ) : (
                 <p className="empty">

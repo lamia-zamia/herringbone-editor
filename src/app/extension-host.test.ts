@@ -90,6 +90,19 @@ describe('extension overlays', () => {
     select([extension], new Set(), base.tiles, state);
     expect(marks).toHaveBeenCalledTimes(base.tiles.length + 1);
   });
+
+  it('collects overlays larger than the engine argument limit', () => {
+    const manyMarks = Array.from({ length: 200_000 }, () => red);
+    const extension = defineExtension({ id: 'large', overlays: [
+      { id: 'large', label: 'Large', marks: () => manyMarks },
+      { id: 'last', label: 'Last', marks: () => [blue] },
+    ] });
+    const state = readExtensionData([extension], {}).state;
+    const result = createOverlaySelector()([extension], new Set(), [first], state);
+    expect(result.marks.get(first.id)).toHaveLength(manyMarks.length + 1);
+    expect(result.marks.get(first.id)?.at(-1)).toBe(blue);
+    expect(result.diagnostics).toEqual([]);
+  });
 });
 
 describe('extension project data', () => {

@@ -253,7 +253,7 @@ export function documentReducer(state: DocumentState, action: DocumentAction, bu
   }
 }
 
-export function createDocumentStore() {
+export function createDocumentStore(historyBudget = HISTORY_BUDGET) {
   let state = initialDocument;
   const listeners = new Set<() => void>();
   return {
@@ -262,9 +262,10 @@ export function createDocumentStore() {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    dispatch(action: DocumentAction) {
-      const next = documentReducer(state, action);
+    dispatch(action: DocumentAction, confirmHistoryReset?: () => boolean) {
+      const next = documentReducer(state, action, historyBudget);
       if (next !== state) {
+        if (action.type === 'rebuild' && next.undo.length === 0 && !confirmHistoryReset?.()) return state;
         state = next;
         for (const listener of listeners) listener();
       }

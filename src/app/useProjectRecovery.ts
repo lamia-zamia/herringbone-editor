@@ -182,7 +182,9 @@ export function useProjectRecovery(
     if (!snapshot || snapshot.session !== currentSession() || snapshot.session.untouchedRecovery
       || (scheduled && (scheduled !== snapshot.session || strokeActive)) || automaticallyQueued.has(snapshot.session)) return;
     automaticallyQueued.add(snapshot.session);
-    void persist(snapshot);
+    void persist(snapshot).then((saved) => {
+      if (!saved) automaticallyQueued.delete(snapshot.session);
+    });
   });
 
   useEffect(() => {

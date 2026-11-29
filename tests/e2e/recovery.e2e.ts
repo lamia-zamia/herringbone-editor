@@ -147,3 +147,60 @@ test('protects a live recovery record and pending writes after its document is r
   await expect(discardOriginal).toHaveCount(0);
   expect(await storesSnapshot(viewer, originalId)).toBe(false);
 });
+
+test('automatically evicts old clean snapshots once they are no longer in use', async ({ page, context }) => {
+  await page.goto('./');
+  await page.locator('input[type=file]').setInputFiles(atlasFile);
+  await expect.poll(() => preferredRecoveryId(page)).not.toBeNull();
+  const originalId = await preferredRecoveryId(page);
+  if (!originalId) throw new Error('Expected a clean recovery snapshot.');
+  await page.reload();
+  await recoveryList(page).getByRole('button', { name: 'Restore last session', exact: true }).click();
+  await expect(page.getByRole('img', { name: 'Tileset atlas artwork' })).toBeVisible();
+
+  const writer = await context.newPage();
+  await writer.goto('./');
+  const buffer = readFileSync(atlasFile);
+  const writeCleanSnapshot = async (name: string) => {
+    const previousId = await preferredRecoveryId(writer);
+    await writer.locator('input[type=file]').setInputFiles({ name, mimeType: 'image/png', buffer });
+    await expect(writer.locator('.editor-filename')).toHaveText(name);
+    await expect.poll(() => preferredRecoveryId(writer)).not.toBe(previousId);
+  };
+  for (let index = 1; index <= 6; index++) await writeCleanSnapshot('copy-' + index + '.png');
+
+  const viewer = await context.newPage();
+  await viewer.goto('./');
+  await expect(recoveryList(viewer).getByRole('listitem')).toHaveCount(6);
+  await expect(recoveryList(viewer).getByRole('button', { name: 'Discard recovery for copy-1.png' })).toHaveCount(0);
+  expect(await storesSnapshot(viewer, originalId)).toBe(true);
+
+  await page.close();
+  await writeCleanSnapshot('copy-7.png');
+  await expect(recoveryList(viewer).getByRole('listitem')).toHaveCount(5);
+  expect(await storesSnapshot(viewer, originalId)).toBe(false);
+});
+
+test('retries a transient IndexedDB write failure without another document edit', async ({ page }) => {
+  await page.route('**/project-recovery.worker-*.js', async (route) => {
+    const response = await route.fetch();
+    const injectWriteFailure = `
+      const put = IDBObjectStore.prototype.put;
+      let failed = false;
+      IDBObjectStore.prototype.put = function (...args) {
+        if (!failed) {
+          failed = true;
+          throw new DOMException('Test interrupted write', 'AbortError');
+        }
+        return put.apply(this, args);
+      };
+    `;
+    await route.fulfill({ response, body: injectWriteFailure + await response.text() });
+  });
+  await page.goto('./');
+  await page.locator('input[type=file]').setInputFiles(atlasFile);
+  await expect.poll(() => preferredRecoveryId(page)).not.toBeNull();
+  const id = await preferredRecoveryId(page);
+  if (!id) throw new Error('Expected a recovery snapshot after retry.');
+  expect(await storesSnapshot(page, id)).toBe(true);
+});

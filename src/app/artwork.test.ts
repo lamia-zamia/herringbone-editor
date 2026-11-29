@@ -131,7 +131,9 @@ describe('document history', () => {
     expect(store.dispatch({ type: 'undo' }).session?.current).toBe(versions[2]);
     const expanded = { ...base.config, variantsX: 2 };
     const changedConfig = store.dispatch({ type: 'config', config: expanded }).session?.current;
-    const rebuilt = store.dispatch({ type: 'rebuild' }).session?.current;
+    const confirmHistoryReset = vi.fn(() => false);
+    const rebuilt = store.dispatch({ type: 'rebuild' }, confirmHistoryReset).session?.current;
+    expect(confirmHistoryReset).not.toHaveBeenCalled();
     expect(rebuilt?.artwork.size).toBe(0);
     expect(rebuilt?.extensionState.get('note')).toBe(marked);
     expect(rebuilt?.draft.tiles.find(({ id }) => id === first.id)?.pixels.pixels.slice(0, 4)).toEqual(Uint8Array.of(170, 187, 204, 0));
@@ -158,6 +160,32 @@ describe('document history', () => {
     expect(newIds).toEqual(expect.arrayContaining([...originalIds]));
     expect(newIds.filter((id) => !originalIds.has(id)).every((id) => !oldIds.has(id))).toBe(true);
     expect(new Set(newIds).size).toBe(newIds.length);
+  });
+
+  test('requires confirmation before an oversized rebuild clears undo and redo', () => {
+    const store = createDocumentStore(2_000);
+    store.dispatch({ type: 'open', session: sessionFor() });
+    store.dispatch({ type: 'guides', guides: false });
+    store.dispatch({ type: 'config', config: { ...base.config, variantsX: 2 } });
+    const before = store.dispatch({ type: 'undo' });
+    expect(before.undo).toHaveLength(1);
+    expect(before.redo).toHaveLength(1);
+    const changed = vi.fn();
+    store.subscribe(changed);
+
+    expect(store.dispatch({ type: 'rebuild' })).toBe(before);
+    const decline = vi.fn(() => false);
+    expect(store.dispatch({ type: 'rebuild' }, decline)).toBe(before);
+    expect(decline).toHaveBeenCalledOnce();
+    expect(changed).not.toHaveBeenCalled();
+
+    const accept = vi.fn(() => true);
+    const after = store.dispatch({ type: 'rebuild' }, accept);
+    expect(accept).toHaveBeenCalledOnce();
+    expect(changed).toHaveBeenCalledOnce();
+    expect(after.session?.current.draft.base).not.toBe(before.session?.current.draft.base);
+    expect(after.undo).toHaveLength(0);
+    expect(after.redo).toHaveLength(0);
   });
 
   test('trims the oldest undoable states by retained image size and never jumps across a gap', () => {

@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import { createServer } from 'vite';
 
 const cornerFull = fileURLToPath(new URL('../fixtures/atlas/corner-full.png', import.meta.url));
+const edgeFull = fileURLToPath(new URL('../fixtures/atlas/edge-full.png', import.meta.url));
 
 test('keeps the editor and PNG export available when an extension writer throws', async ({ page }) => {
   const server = await createServer({ logLevel: 'warn', server: { host: '127.0.0.1', port: 0, hmr: false } });
@@ -59,6 +60,33 @@ test('keeps the editor and PNG export available when an extension writer throws'
     await expect(failure).toHaveCount(0);
     await fileMenu.click();
     await expect(saveProject).toBeEnabled();
+    await fileMenu.click();
+
+    await atlas.click({ position });
+    await expect(failure).toBeVisible();
+    const prompts: string[] = [];
+    let discard = false;
+    page.on('dialog', async (dialog) => {
+      const message = dialog.message();
+      prompts.push(message);
+      if (message.startsWith('An extension error') && !discard) await dialog.dismiss();
+      else await dialog.accept();
+    });
+
+    const upload = page.locator('input[type=file]');
+    await upload.setInputFiles(edgeFull);
+    await expect.poll(() => prompts).toEqual([
+      'You have unsaved changes to corner-full.png. Replace this document?',
+      'An extension error prevents recovery for corner-full.png. Discard its unsaved changes and open the replacement?',
+    ]);
+    await expect(failure).toBeVisible();
+    await expect(page.locator('.editor-filename')).toHaveText('corner-full.png · Unsaved');
+
+    discard = true;
+    await upload.setInputFiles(edgeFull);
+    await expect(page.locator('.editor-filename')).toHaveText('edge-full.png');
+    expect(prompts).toHaveLength(4);
+    await expect(failure).toHaveCount(0);
     expect(errors).toEqual([]);
   } finally {
     await server.close();

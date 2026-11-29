@@ -104,7 +104,7 @@ export function createOverlaySelector() {
               tileMarks = [];
               marks.set(tile.id, tileMarks);
             }
-            tileMarks.push(...result.marks);
+            for (const mark of result.marks) tileMarks.push(mark);
           }
         }
         if (failure) diagnostics.push(failure);

@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Locator } from '@playwright/test';
 
@@ -66,4 +67,35 @@ test('fits the whole seam neighbourhood and pans and zooms without changing its 
 
   await page.getByRole('button', { name: 'Fit', exact: true }).click();
   expect((await geometry(canvas)).art).toEqual(initial.art);
+});
+
+test('separates symbolic seam matches from tiles eligible for the map', async ({ page }) => {
+  await page.goto('./');
+  const workspace = page.getByRole('navigation', { name: 'Workspace', exact: true });
+  await page.getByRole('main').getByRole('button', { name: 'New tileset…' }).click();
+  await page.getByRole('spinbutton', { name: 'Family 1', exact: true }).fill('2');
+  await page.getByRole('button', { name: 'Create blank template' }).click();
+  await workspace.getByRole('button', { name: 'Authoring', exact: true }).click();
+  await page.getByRole('button', { name: 'Layout settings' }).click();
+  await page.getByRole('spinbutton', { name: 'Family 1', exact: true }).fill('1');
+  await page.getByRole('button', { name: 'Update target layout' }).click();
+  await workspace.getByRole('button', { name: 'Seams', exact: true }).click();
+
+  const inspector = page.getByRole('region', { name: 'Seam neighbours' });
+  const mapMatches = inspector.getByRole('region', { name: 'Map-eligible matches' });
+  const symbolicMatches = inspector.getByRole('region', { name: 'Symbolic matches only' });
+  await expect(mapMatches.getByRole('button', { name: /^V\d+/ })).toHaveCount(1);
+  const invalidNeighbour = symbolicMatches.getByRole('button', { name: /^V\d+/ });
+  await expect(invalidNeighbour).toHaveCount(1);
+  await invalidNeighbour.click();
+  await expect(invalidNeighbour).toHaveClass(/highlighted/);
+
+  const invalidTileId = await invalidNeighbour.getAttribute('title');
+  assert(invalidTileId);
+  await page.getByRole('button', { name: 'Tile browser', exact: true }).click();
+  const browser = page.getByRole('complementary', { name: 'Tile browser' });
+  await browser.getByTitle(invalidTileId, { exact: true }).click();
+  await expect(inspector.getByText('The centre tile is excluded from map generation.')).toBeVisible();
+  await expect(mapMatches).toHaveCount(0);
+  await expect(symbolicMatches).toBeVisible();
 });
