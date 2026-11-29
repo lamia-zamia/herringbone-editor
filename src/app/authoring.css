@@ -1,0 +1,240 @@
+.authoring-view.authoring-workspace {
+  --authoring-slot: light-dark(#89978e, #697a70);
+  --authoring-empty: light-dark(#9a6d20, #e1b771);
+  --authoring-conflict: light-dark(#b53d3d, #f59f9f);
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: visible;
+  padding: 0;
+}
+
+.authoring-workspace .artwork-overlays path[stroke='var(--authoring-empty)'] {
+  stroke-dasharray: 5 3;
+}
+
+.authoring-local-tools,
+.authoring-controls,
+.authoring-repair-actions,
+.tile-connector-labels {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.authoring-local-tools {
+  justify-content: space-between;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line, #ddd);
+}
+
+.authoring-controls {
+  position: relative;
+}
+
+.authoring-controls .authoring-issue-button {
+  color: light-dark(#7c571d, #e1b771);
+  background: var(--hover, #f2efe8);
+}
+
+.authoring-ready {
+  color: var(--quiet, #606b64);
+  padding-inline: 5px;
+}
+
+.authoring-popover {
+  position: absolute;
+  inset: calc(100% + 6px) 0 auto auto;
+  z-index: 12;
+  width: min(26rem, calc(100vw - 36px));
+  max-height: min(28rem, 65vh);
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 12px;
+  background: var(--surface, white);
+  border: 1px solid var(--line, #ddd);
+  border-radius: 9px;
+  box-shadow: var(--shadow, 0 8px 24px #0002);
+}
+
+.authoring-popover h3,
+.authoring-popover > p,
+.authoring-repair p,
+.authoring-repair h3,
+.tile-inspector h2,
+.tile-inspector p,
+.tile-assignment-details p {
+  margin: 0;
+}
+
+.authoring-popover > p {
+  margin-bottom: 9px;
+}
+
+.authoring-guide-setting {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-block: 10px;
+}
+
+.authoring-issue-list {
+  padding: 0;
+  margin-block: 8px;
+  list-style: none;
+}
+
+.authoring-issue-list button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  text-align: start;
+}
+
+.authoring-issue-list strong {
+  min-width: 4ch;
+}
+
+.authoring-repair,
+.tile-assignment-details {
+  display: grid;
+  gap: 7px;
+  border-top: 1px solid var(--line, #ddd);
+  margin-top: 10px;
+  padding-block: 9px;
+}
+
+.authoring-workspace > .authoring-repair {
+  margin: 0;
+  padding-inline: 12px;
+}
+
+.authoring-repair ul {
+  padding-inline-start: 17px;
+  margin: 0;
+}
+
+.authoring-repair-actions {
+  align-items: flex-start;
+}
+
+.authoring-choice,
+.authoring-choice label,
+.tile-assignment-actions {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.authoring-choice select {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.authoring-range {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.authoring-range select {
+  width: auto;
+}
+
+.authoring-conflict-text {
+  color: light-dark(#a43232, #f59f9f);
+}
+
+.tile-assignment-details summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tile-assignment-actions {
+  gap: 9px;
+  padding-top: 9px;
+}
+
+.tile-assignment-actions > button {
+  justify-self: start;
+}
+
+.tile-inspector {
+  display: grid;
+  gap: 5px;
+}
+
+.tile-inspector-preview {
+  display: grid;
+  place-items: center;
+  min-height: 105px;
+  margin-block: 4px;
+  padding: 14px;
+  border: 1px solid var(--line, #ddd);
+  border-radius: 7px;
+  background: repeating-conic-gradient(var(--hover, #eee) 0 25%, var(--stage, #dce0dc) 0 50%) 0 0 / 14px 14px;
+}
+
+.tile-inspector-artwork {
+  position: relative;
+  max-width: 100%;
+}
+
+.tile-inspector-artwork .pixel-canvas {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  background: transparent;
+}
+
+.tile-inspector-preview .tile-connector {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--accent, #397958);
+  border-radius: 50%;
+  background: var(--surface, white);
+  color: var(--active-ink, #1d5132);
+  min-width: 23px;
+  min-height: 23px;
+  padding: 1px 4px;
+  font-size: 11px;
+  line-height: 1;
+}
+
+.tile-inspector-preview .tile-connector[aria-pressed='true'] {
+  background: var(--active, #cce7d2);
+  outline: 1px solid var(--accent, #397958);
+}
+
+.tile-inspector-properties {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 8px;
+  margin: 0;
+}
+
+.tile-inspector-properties dt {
+  color: var(--quiet, #606b64);
+}
+
+.tile-inspector-properties dd {
+  margin: 0;
+  justify-self: end;
+}
+
+.tile-connector-info {
+  display: grid;
+  gap: 5px;
+}
+
+.tile-connector-info > p:first-child {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 5px;
+}

@@ -1,0 +1,207 @@
+.artwork-toolbar {
+  position: relative;
+  display: flex;
+  width: max-content;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: var(--ink);
+  background: var(--surface);
+}
+
+.artwork-toolbar .artwork-tool-button {
+  display: inline-grid;
+  width: 31px;
+  height: 31px;
+  padding: 0;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  color: inherit;
+  background: transparent;
+}
+
+.artwork-toolbar .artwork-tool-button:hover {
+  background: var(--hover);
+}
+
+.artwork-toolbar .artwork-tool-button[aria-pressed='true'],
+.artwork-toolbar .artwork-tool-button[data-active='true'],
+.artwork-toolbar .artwork-extension-tool[aria-pressed='true'] {
+  border-color: transparent;
+  background: var(--active);
+  color: var(--active-ink);
+}
+
+.artwork-toolbar [data-tool-tooltip] {
+  position: relative;
+}
+
+.artwork-toolbar [data-tool-tooltip]:is(:hover, :focus-visible):not([aria-expanded='true'])::after {
+  position: absolute;
+  z-index: 2;
+  inset-inline-start: calc(100% + 9px);
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 4px 7px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: .75rem;
+  font-weight: 400;
+  white-space: nowrap;
+  pointer-events: none;
+  content: attr(data-tool-tooltip);
+}
+
+.artwork-swatches {
+  position: relative;
+  width: 31px;
+  height: 34px;
+  margin-top: 4px;
+}
+
+.artwork-toolbar .artwork-swatch {
+  position: relative;
+  box-sizing: border-box;
+  display: block;
+  height: 20px;
+  width: 20px;
+  padding: 0;
+  border: 1px solid var(--quiet);
+  border-radius: 4px;
+  background:
+    linear-gradient(var(--swatch-colour), var(--swatch-colour)),
+    repeating-conic-gradient(var(--surface) 0% 25%, var(--line) 0% 50%) 0 0 / 8px 8px;
+}
+
+.artwork-toolbar .artwork-swatch[aria-expanded='true'] {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.artwork-toolbar .artwork-swatches .artwork-swatch {
+  position: absolute;
+}
+
+.artwork-swatch-foreground {
+  top: 2px;
+  inset-inline-start: 1px;
+}
+
+.artwork-swatch-secondary {
+  bottom: 3px;
+  inset-inline-end: 1px;
+}
+
+.artwork-popover {
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  inset-inline-start: calc(100% + 8px);
+  box-sizing: border-box;
+  display: grid;
+  width: min(240px, calc(100vw - 72px));
+  gap: 9px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 8px 22px var(--shadow);
+  font-size: .8125rem;
+}
+
+.artwork-popover header,
+.colour-picker-rgb,
+.colour-picker-hex,
+.colour-picker-alpha {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 7px;
+}
+
+.artwork-popover .artwork-popover-close {
+  width: 25px;
+  height: 25px;
+}
+
+.colour-picker-rgb input {
+  box-sizing: border-box;
+  width: 38px;
+  height: 27px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.colour-picker-alpha {
+  grid-template-columns: auto 1fr 3ch;
+}
+
+.colour-picker-alpha input {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.colour-picker-alpha span:last-child {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.colour-picker-hex input {
+  box-sizing: content-box;
+  width: 9ch;
+  padding: 4px 5px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  color: inherit;
+  background: var(--surface);
+  font: .8125rem ui-monospace, monospace;
+}
+
+.colour-picker-feedback {
+  color: var(--quiet);
+  text-align: end;
+}
+
+.colour-picker-recents {
+  display: grid;
+  gap: 5px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+
+.colour-picker-recents div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.colour-picker-recents .artwork-swatch[aria-pressed='true'] {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.artwork-extension-options {
+  display: grid;
+  gap: 5px;
+}
+
+.artwork-extension-options label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.artwork-extension-tool {
+  text-align: start;
+}

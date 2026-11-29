@@ -1,0 +1,186 @@
+.image-view,
+.map-view,
+.neighbour-view {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.canvas-viewport {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+  touch-action: none;
+  background: radial-gradient(circle, var(--dots, #d1d9d2) 1px, transparent 1.2px) 0 0 / 16px 16px, var(--stage, #e8ede8);
+}
+
+.canvas-viewport:focus-visible {
+  outline: 2px solid var(--accent, #35734b);
+  outline-offset: -2px;
+}
+
+.canvas-world {
+  position: absolute;
+}
+
+.canvas-world .pixel-canvas {
+  display: block;
+  cursor: crosshair;
+}
+
+.canvas-tile-background {
+  position: absolute;
+  pointer-events: none;
+}
+
+.canvas-world[data-tile-checkerboard='true'] .artwork-surface .pixel-canvas {
+  background: none;
+}
+
+.canvas-viewport[data-panning='true'],
+.canvas-viewport[data-panning='true'] .pixel-canvas {
+  cursor: grabbing;
+}
+
+.canvas-options {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 22px);
+}
+
+.canvas-options label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--line, #d5ddd6);
+  border-radius: 6px;
+  padding: 3px 7px;
+  background: var(--surface, #fff);
+  white-space: nowrap;
+}
+
+.canvas-options label:has(input:checked) {
+  color: var(--active-ink, #215d36);
+  background: var(--active, #deeddf);
+}
+
+.canvas-options input {
+  margin: 0;
+  accent-color: var(--accent, #35734b);
+}
+
+.canvas-footer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0 6px;
+  min-height: 34px;
+  padding: 2px 7px 2px 11px;
+  border-top: 1px solid var(--line, #d5ddd6);
+  background: var(--surface, #fff);
+}
+
+.canvas-footer .pixel-readout {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--quiet, #53665a);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.canvas-zoom {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.canvas-zoom button {
+  min-width: 26px;
+  padding: 2px 5px;
+}
+
+.canvas-zoom output {
+  min-width: 5ch;
+  text-align: center;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.neighbour-view {
+  --seam-vacant: var(--quiet, #53665a);
+  --seam-vacant-active: var(--accent, #35734b);
+}
+
+.neighbour-view .artwork-overlays path[stroke='var(--seam-vacant)'],
+.neighbour-view .artwork-overlays path[stroke='var(--seam-vacant-active)'] {
+  stroke-dasharray: 4 3;
+}
+
+.seam-inspector-inline {
+  flex: none;
+  max-height: 32%;
+  overflow: auto;
+  padding: 0 10px 10px;
+}
+
+.seam-inspector h3 {
+  margin: 12px 0 5px;
+  font-size: inherit;
+}
+
+.seam-inspector h3 .muted {
+  margin-left: 2px;
+  font-weight: normal;
+}
+
+.seam-source {
+  display: grid;
+  gap: 3px;
+}
+
+.seam-source strong {
+  font-size: 15px;
+}
+
+.seam-preview {
+  display: grid;
+  place-items: center;
+  min-height: 100px;
+  padding: 7px;
+  margin: 5px 0 10px;
+  background: var(--stage, #e8ede8);
+  border: 1px solid var(--line, #d5ddd6);
+  border-radius: 6px;
+}
+
+.seam-preview canvas {
+  display: block;
+  max-width: 100%;
+  object-fit: contain;
+}
+
+.seam-position {
+  display: grid;
+  gap: 3px;
+}
+
+.seam-position select {
+  width: 100%;
+}
+
+.seam-contacts {
+  margin: 4px 0 8px;
+}

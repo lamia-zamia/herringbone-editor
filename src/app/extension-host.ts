@@ -1,0 +1,197 @@
+import type { Diagnostic } from '../core/diagnostic';
+import type { RgbaImage } from '../core/rgba-image';
+import type { Tile } from '../core/tileset';
+import type { EditorExtension, ExtensionInstance, ExtensionTile, ExtensionTileset, JsonValue, OverlayMark } from '../extension-api/editor-extension';
+import { type Artwork } from './artwork';
+
+export interface SavedExtensionData {
+  readonly version: number;
+  readonly data: JsonValue;
+}
+
+export type ExtensionData = Readonly<Record<string, SavedExtensionData>>;
+export type ExtensionState = ReadonlyMap<string, ExtensionInstance>;
+
+export const extensionKey = (extension: EditorExtension, part: { readonly id: string }) => extension.id + ':' + part.id;
+
+export function createTileSelector() {
+  const cache = new WeakMap<Tile, WeakMap<RgbaImage, Tile>>();
+  return (artwork: Artwork, tile: Tile): Tile => {
+    const pixels = artwork.get(tile.id);
+    if (!pixels || pixels === tile.pixels) return tile;
+    let versions = cache.get(tile);
+    if (!versions) {
+      versions = new WeakMap();
+      cache.set(tile, versions);
+    }
+    const previous = versions.get(pixels);
+    if (previous) return previous;
+    const current = { ...tile, pixels };
+    versions.set(pixels, current);
+    return current;
+  };
+}
+
+function errorText(error: unknown): string {
+  try {
+    return String(error);
+  } catch {
+    return 'No error message was available.';
+  }
+}
+
+export const extensionFailure = (extension: EditorExtension, part: string, severity: Diagnostic['severity'], error: unknown): Diagnostic =>
+  ({ severity, code: 'extension.failed', message: 'Extension ' + extension.id + ' ' + part + ' failed. ' + errorText(error) });
+
+export function validateWithExtensions(extensions: readonly EditorExtension[], tileset: ExtensionTileset, state: ExtensionState): Diagnostic[] {
+  return extensions.flatMap((extension) => {
+    const validate = state.get(extension.id)?.validate;
+    if (!validate) return [];
+    try {
+      const diagnostics = [...validate(tileset)];
+      if (diagnostics.some(({ severity, code, message }) => (severity !== 'error' && severity !== 'warning' && severity !== 'info')
+        || typeof code !== 'string' || typeof message !== 'string')) {
+        throw new TypeError('The validator must return diagnostics with a severity, code and message.');
+      }
+      return diagnostics;
+    } catch (error) {
+      return [extensionFailure(extension, 'validator', 'error', error)];
+    }
+  });
+}
+
+type MarkTile = (tile: ExtensionTile) => readonly OverlayMark[];
+type MarkResult = { readonly marks: readonly OverlayMark[] } | { readonly diagnostic: Diagnostic };
+
+export function createOverlaySelector() {
+  const cache = new WeakMap<MarkTile, WeakMap<ExtensionTile, MarkResult>>();
+  return (extensions: readonly EditorExtension[], hidden: ReadonlySet<string>, tiles: readonly Tile[], state: ExtensionState) => {
+    const marks = new Map<string, OverlayMark[]>();
+    const diagnostics: Diagnostic[] = [];
+    for (const extension of extensions) {
+      const instance = state.get(extension.id);
+      if (!instance) continue;
+      for (const overlay of extension.overlays) {
+        const markTile = instance.overlays.get(overlay.id);
+        if (!markTile || hidden.has(extensionKey(extension, overlay))) continue;
+        let cached = cache.get(markTile);
+        if (!cached) {
+          cached = new WeakMap();
+          cache.set(markTile, cached);
+        }
+        let failure: Diagnostic | undefined;
+        for (const tile of tiles) {
+          let result = cached.get(tile);
+          if (!result) {
+            try {
+              const marks = [...markTile(tile)];
+              if (marks.some(({ colour, rect }) => typeof colour !== 'string'
+                || ![rect.x, rect.y, rect.width, rect.height].every(Number.isFinite)
+                || rect.width <= 0 || rect.height <= 0)) {
+                throw new TypeError('Marks must have a colour and a finite rectangle with positive dimensions.');
+              }
+              result = { marks };
+            } catch (error) {
+              result = { diagnostic: extensionFailure(extension, 'overlay "' + overlay.label + '"', 'warning', error) };
+            }
+            cached.set(tile, result);
+          }
+          if ('diagnostic' in result) {
+            failure ??= result.diagnostic;
+          } else if (result.marks.length) {
+            let tileMarks = marks.get(tile.id);
+            if (!tileMarks) {
+              tileMarks = [];
+              marks.set(tile.id, tileMarks);
+            }
+            tileMarks.push(...result.marks);
+          }
+        }
+        if (failure) diagnostics.push(failure);
+      }
+    }
+    return { marks, diagnostics };
+  };
+}
+
+export function readExtensionData(extensions: readonly EditorExtension[], saved: ExtensionData)
+  : { state: ExtensionState; unknown: ExtensionData; diagnostics: Diagnostic[] } {
+  const state = new Map<string, ExtensionInstance>();
+  const unknown = new Map(Object.entries(saved));
+  for (const extension of extensions) {
+    const { id, projectState } = extension;
+    const entry = unknown.get(id);
+    if (!entry || !projectState) {
+      state.set(id, extension.initialize());
+      continue;
+    }
+    if (entry.version > projectState.version) {
+      throw new Error('Project data for extension ' + id + ' is version ' + entry.version + '. This editor reads up to version ' + projectState.version + '.');
+    }
+    try {
+      state.set(id, projectState.read(entry.data, entry.version));
+      unknown.delete(id);
+    } catch (error) {
+      throw new Error('Project data for extension ' + id + ' is unreadable. ' + errorText(error), { cause: error });
+    }
+  }
+  const diagnostics = Array.from(unknown.keys(), (id): Diagnostic => ({
+    severity: 'info',
+    code: 'project.unknown-extension',
+    message: 'This editor preserves the unhandled project data for extension ' + id + '.',
+  }));
+  return { state, unknown: Object.fromEntries(unknown), diagnostics };
+}
+
+export function copyJsonValue(value: unknown): JsonValue {
+  const ancestors = new Set<object>();
+  let remainingNodes = 1_000_000;
+  const invalid = () => new TypeError('Expected plain JSON data within the extension data limits.');
+
+  function copy(current: unknown, depth: number): JsonValue {
+    if (--remainingNodes < 0 || depth > 256) throw invalid();
+    if (current === null || typeof current === 'boolean' || typeof current === 'string'
+      || (typeof current === 'number' && Number.isFinite(current) && !Object.is(current, -0))) return current;
+    if (typeof current !== 'object' || ancestors.has(current)) throw invalid();
+    const prototype: unknown = Object.getPrototypeOf(current);
+    const array = Array.isArray(current);
+    if (array ? prototype !== Array.prototype : prototype !== Object.prototype && prototype !== null) throw invalid();
+    if (array && current.length > remainingNodes) throw invalid();
+
+    ancestors.add(current);
+    try {
+      const keys = Reflect.ownKeys(current);
+      if (array && keys.length !== current.length + 1) throw invalid();
+      const entries: [string, JsonValue][] = [];
+      for (const key of keys) {
+        if (array && key === 'length') continue;
+        if (typeof key !== 'string' || (array && key !== String(entries.length))) throw invalid();
+        const property = Object.getOwnPropertyDescriptor(current, key);
+        if (!property?.enumerable || !Object.hasOwn(property, 'value')) throw invalid();
+        entries.push([key, copy(property.value, depth + 1)]);
+      }
+      return array ? entries.map(([, item]) => item) : Object.fromEntries(entries);
+    } finally {
+      ancestors.delete(current);
+    }
+  }
+  return copy(value, 0);
+}
+
+export function writeExtensionData(extensions: readonly EditorExtension[], state: ExtensionState, unknown: ExtensionData)
+  : { data: ExtensionData | null; diagnostics: Diagnostic[] } {
+  const entries = new Map(Object.entries(unknown));
+  const diagnostics: Diagnostic[] = [];
+  for (const extension of extensions) {
+    const { id, projectState } = extension;
+    if (!projectState) continue;
+    try {
+      const write = state.get(id)?.write;
+      if (!write) throw new Error('Project state is missing.');
+      entries.set(id, { version: projectState.version, data: copyJsonValue(write()) });
+    } catch (error) {
+      diagnostics.push(extensionFailure(extension, 'writer', 'error', error));
+    }
+  }
+  return { data: diagnostics.length ? null : Object.fromEntries(entries), diagnostics };
+}

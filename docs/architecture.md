@@ -1,0 +1,28 @@
+# Architecture
+
+The editor is a React application built with Vite. Its format and generation code also runs without a browser.
+
+- `src/core` defines tilesets, RGBA images, connector geometry and contact validation.
+- `src/png` checks and decodes PNGs into straight RGBA8 samples.
+- `src/format-stb` handles atlas headers, slot order, imports and exports. See the [atlas format](format.md).
+- `src/generator` follows the STB v0.7 traversal and accepts an injected random source. The editor uses mulberry32 for repeatable previews.
+- `src/extension-api` defines the [extension contract](extension-api.md).
+- `src/app` contains the editor UI, document state, extension host and browser workers.
+
+ESLint checks import boundaries. `tsconfig.pure.json` checks the browser-independent code without DOM types. Add new pure layers to both. Tests can import across layers.
+
+## Artwork and layout
+
+A tileset keeps its source atlas and each tile's original rectangle. Draft assignments describe target slots separately, and artwork edits are keyed by stable tile IDs. Rebuilding moves artwork into canonical slots and preserves existing IDs. IDs for blank tiles are never reused, including after undo.
+
+The artwork buffers hold straight RGBA8 samples. The editor reads and exports those buffers directly. Canvas displays them, including repeated instances of a source tile. The map worker computes placements from the connector assignments, seed and size without transferring edited artwork.
+
+## Project state and recovery
+
+Each document revision groups the draft, artwork, map settings and extension state. Saving captures one revision, which becomes the save point once its download starts. Project files store source artwork, IDs and assignments, so they can preserve drafts that cannot be exported as PNG.
+
+Recovery stores project snapshots in IndexedDB. Snapshot and recent-list changes share a transaction. Each open document owns its recovery ID, and restoring a snapshot opens a copy with a new ID. Web Locks prevent discarding a snapshot while its document is open or a write is pending.
+
+## Deployment
+
+The CI workflow runs the [project checks](testing.md) and deploys `dist/` to GitHub Pages from `main`. Set the Pages source to GitHub Actions. If the repository name changes, update the Vite base path and Playwright's preview path.

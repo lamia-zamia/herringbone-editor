@@ -1,0 +1,5 @@
+{
+ "file": "header-variants-65.png",
+ "rejected": "invalid short side / variation counts: [1, 2, 1, 2, 65, 1, 4, 192, 255]",
+ "expectedCode": "config.variant-count"
+}

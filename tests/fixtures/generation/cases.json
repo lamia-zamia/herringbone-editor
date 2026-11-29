@@ -1,0 +1,169 @@
+{
+  "reference": "stb_herringbone_wang_tile.h v0.7, STB_HBWANG_RAND() = mulberry32, tiles recoloured by stb_reference.c",
+  "templates": [
+    {
+      "file": "corner-distinct.png",
+      "maps": [
+        {
+          "seed": 1,
+          "width": 101,
+          "height": 67,
+          "file": "corner-distinct-1-101x67.png"
+        },
+        {
+          "seed": 1,
+          "width": 38,
+          "height": 150,
+          "file": "corner-distinct-1-38x150.png"
+        },
+        {
+          "seed": 2,
+          "width": 101,
+          "height": 67,
+          "file": "corner-distinct-2-101x67.png"
+        },
+        {
+          "seed": 2,
+          "width": 38,
+          "height": 150,
+          "file": "corner-distinct-2-38x150.png"
+        },
+        {
+          "seed": 3735928559,
+          "width": 101,
+          "height": 67,
+          "file": "corner-distinct-3735928559-101x67.png"
+        },
+        {
+          "seed": 3735928559,
+          "width": 38,
+          "height": 150,
+          "file": "corner-distinct-3735928559-38x150.png"
+        }
+      ]
+    },
+    {
+      "file": "corner-pairs.png",
+      "maps": [
+        {
+          "seed": 1,
+          "width": 101,
+          "height": 67,
+          "file": "corner-pairs-1-101x67.png"
+        },
+        {
+          "seed": 1,
+          "width": 38,
+          "height": 150,
+          "file": "corner-pairs-1-38x150.png"
+        },
+        {
+          "seed": 2,
+          "width": 101,
+          "height": 67,
+          "file": "corner-pairs-2-101x67.png"
+        },
+        {
+          "seed": 2,
+          "width": 38,
+          "height": 150,
+          "file": "corner-pairs-2-38x150.png"
+        },
+        {
+          "seed": 3735928559,
+          "width": 101,
+          "height": 67,
+          "file": "corner-pairs-3735928559-101x67.png"
+        },
+        {
+          "seed": 3735928559,
+          "width": 38,
+          "height": 150,
+          "file": "corner-pairs-3735928559-38x150.png"
+        }
+      ]
+    },
+    {
+      "file": "edge-distinct.png",
+      "maps": [
+        {
+          "seed": 1,
+          "width": 101,
+          "height": 67,
+          "file": "edge-distinct-1-101x67.png"
+        },
+        {
+          "seed": 1,
+          "width": 38,
+          "height": 150,
+          "file": "edge-distinct-1-38x150.png"
+        },
+        {
+          "seed": 2,
+          "width": 101,
+          "height": 67,
+          "file": "edge-distinct-2-101x67.png"
+        },
+        {
+          "seed": 2,
+          "width": 38,
+          "height": 150,
+          "file": "edge-distinct-2-38x150.png"
+        },
+        {
+          "seed": 3735928559,
+          "width": 101,
+          "height": 67,
+          "file": "edge-distinct-3735928559-101x67.png"
+        },
+        {
+          "seed": 3735928559,
+          "width": 38,
+          "height": 150,
+          "file": "edge-distinct-3735928559-38x150.png"
+        }
+      ]
+    },
+    {
+      "file": "edge-pairs.png",
+      "maps": [
+        {
+          "seed": 1,
+          "width": 101,
+          "height": 67,
+          "file": "edge-pairs-1-101x67.png"
+        },
+        {
+          "seed": 1,
+          "width": 38,
+          "height": 150,
+          "file": "edge-pairs-1-38x150.png"
+        },
+        {
+          "seed": 2,
+          "width": 101,
+          "height": 67,
+          "file": "edge-pairs-2-101x67.png"
+        },
+        {
+          "seed": 2,
+          "width": 38,
+          "height": 150,
+          "file": "edge-pairs-2-38x150.png"
+        },
+        {
+          "seed": 3735928559,
+          "width": 101,
+          "height": 67,
+          "file": "edge-pairs-3735928559-101x67.png"
+        },
+        {
+          "seed": 3735928559,
+          "width": 38,
+          "height": 150,
+          "file": "edge-pairs-3735928559-38x150.png"
+        }
+      ]
+    }
+  ]
+}

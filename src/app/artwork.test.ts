@@ -1,0 +1,243 @@
+import { describe, expect, test, vi } from 'vitest';
+import type { Tile } from '../core/tileset';
+import { defineExtension } from '../extension-api/editor-extension';
+import { createAtlasTemplate, openDraft, type AtlasDraft } from '../format-stb/atlas-draft';
+import { paintPixels, tileArtwork } from './artwork';
+import { createDocumentStore, documentReducer, initialDocument, isDirty, type DocumentSession } from './document-state';
+
+const clear = [31, 47, 59, 0];
+const otherClear = [31, 47, 60, 0];
+const paint = [122, 183, 239, 128];
+const colour = 0x7ab7ef80;
+const point = { x: 0, y: 0 };
+const base = createAtlasTemplate({ mode: 'corner', labelCounts: [1, 2, 1, 1], shortSide: 2, variantsX: 1, variantsY: 1 }, true);
+const [first, second] = base.tiles;
+if (!first || !second) throw new Error('The fixture needs two tiles.');
+
+function sessionFor(draft: AtlasDraft = openDraft(base)): DocumentSession {
+  return {
+    id: 'fixture', fileName: 'fixture.png', unknownExtensionData: {}, untouchedRecovery: false,
+    savedRevision: 0, nextTileId: 0,
+    current: { draft, artwork: new Map(), extensionState: new Map(), mapSettings: { seed: 1, width: 12, height: 12 }, revision: 0 },
+  };
+}
+
+function stateFor(tile: Tile) {
+  const draft = openDraft({ ...base, tiles: base.tiles.map((source) => source.id === tile.id ? tile : source) });
+  return documentReducer(initialDocument, { type: 'open', session: sessionFor(draft) });
+}
+
+const transparentTile = {
+  ...first,
+  pixels: { ...first.pixels, pixels: Uint8Array.from(Array.from({ length: 8 }, () => clear).flat()) },
+};
+const pencil = { type: 'pencil', tile: transparentTile, point, colour } as const;
+const drag = { type: 'drag', point: { x: 3, y: 0 } } as const;
+
+describe('artwork commands', () => {
+  test('interpolates samples into one reversible stroke without modifying the source', () => {
+    const original = stateFor(transparentTile);
+    const live = documentReducer(documentReducer(original, pencil), drag);
+    expect(live.session && Array.from(tileArtwork(live.session.current.artwork, transparentTile).pixels))
+      .toEqual([paint, paint, paint, paint, clear, clear, clear, clear].flat());
+    expect(live.session && tileArtwork(live.session.current.artwork, second)).toBe(second.pixels);
+    expect(Array.from(transparentTile.pixels.pixels)).toEqual(Array.from({ length: 8 }, () => clear).flat());
+
+    const undone = documentReducer(documentReducer(live, { type: 'finish' }), { type: 'undo' });
+    expect(undone.session?.current).toBe(original.session?.current);
+    const redone = documentReducer(undone, { type: 'redo' });
+    expect(redone.session?.current).toBe(live.session?.current);
+  });
+
+  test('fills four-connected exact RGBA matches and clips to the selection', () => {
+    const image = { width: 4, height: 3, pixels: Uint8Array.from([
+      clear, clear, otherClear, clear,
+      clear, otherClear, clear, clear,
+      clear, clear, clear, clear,
+    ].flat()) };
+    const edited = paintPixels(image, point, colour, { x: 0, y: 0, width: 4, height: 2 }, null, true);
+    expect(Array.from(edited.pixels)).toEqual([
+      paint, paint, otherClear, clear,
+      paint, otherClear, clear, clear,
+      clear, clear, clear, clear,
+    ].flat());
+  });
+
+  test('keeps redo through a no-op and clears it when a new edit lands', () => {
+    const fill = { type: 'fill', tile: transparentTile, point, colour } as const;
+    const painted = documentReducer(stateFor(transparentTile), fill);
+    const undone = documentReducer(painted, { type: 'undo' });
+    const unchanged = documentReducer(undone, { ...fill, colour: 0x1f2f3b00 });
+    expect(documentReducer(unchanged, { type: 'redo' }).session?.current).toBe(painted.session?.current);
+    const changed = documentReducer(unchanged, { ...fill, colour: 0xaabbcc00 });
+    expect(documentReducer(changed, { type: 'redo' })).toBe(changed);
+    const pixels = changed.session && tileArtwork(changed.session.current.artwork, transparentTile).pixels;
+    expect(Array.from(pixels ?? [])).toEqual(Array.from({ length: 8 }, () => [170, 187, 204, 0]).flat());
+  });
+
+  test('checkpoints a live stroke, then continues painting back to the same save point on undo', () => {
+    const original = stateFor(transparentTile);
+    const started = documentReducer(original, pencil);
+    const checkpoint = documentReducer(started, { type: 'checkpoint' });
+    if (!checkpoint.session) throw new Error('The fixture must be open.');
+    const { current } = checkpoint.session;
+    const dragged = documentReducer(checkpoint, drag);
+    const saved = documentReducer(dragged, { type: 'saved', id: checkpoint.session.id, revision: current.revision });
+    expect(saved.session && isDirty(saved.session)).toBe(true);
+    const undone = documentReducer(saved, { type: 'undo' });
+    expect(undone.session?.current).toBe(current);
+    expect(undone.session && isDirty(undone.session)).toBe(false);
+    expect(documentReducer(undone, { type: 'redo' }).session?.current).toBe(dragged.session?.current);
+  });
+});
+
+describe('document history', () => {
+  test('a branch never reuses the saved revision identity', () => {
+    const store = createDocumentStore();
+    const opened = sessionFor();
+    store.dispatch({ type: 'open', session: opened });
+    const edited = store.dispatch({ type: 'map-settings', settings: { seed: 31, width: 13, height: 16 } }).session;
+    if (!edited) throw new Error('The fixture must be open.');
+    store.dispatch({ type: 'saved', id: edited.id, revision: edited.current.revision });
+    expect(store.dispatch({ type: 'undo' }).session?.current.mapSettings).toEqual(opened.current.mapSettings);
+    const redone = store.dispatch({ type: 'redo' }).session;
+    expect(redone && isDirty(redone)).toBe(false);
+    store.dispatch({ type: 'undo' });
+    const branch = store.dispatch({ type: 'guides', guides: false }).session;
+    expect(branch?.current.revision).not.toBe(edited.current.revision);
+    expect(branch && isDirty(branch)).toBe(true);
+    expect(store.dispatch({ type: 'redo' }).session).toBe(branch);
+    const replaced = { ...opened, id: 'replacement' };
+    store.dispatch({ type: 'open', session: replaced });
+    expect(store.dispatch({ type: 'saved', id: edited.id, revision: edited.current.revision }).session).toBe(replaced);
+  });
+
+  test('undoes and redoes connector, paint, settings, extension, and rebuild commands in order', () => {
+    const store = createDocumentStore();
+    const extension = defineExtension<string>({
+      id: 'note', projectState: { version: 1, initial: '', read: String, write: (state) => state, estimateBytes: (state) => 2 * state.length },
+      tools: [{ id: 'note', label: 'Note', click: ({ tile }) => tile.id }],
+    });
+    const initial = extension.initialize();
+    const marked = initial.tools.get('note')?.({ tile: first, ...point });
+    if (!marked) throw new Error('The fixture must change the note.');
+    const opened = sessionFor();
+    const versions = [
+      store.dispatch({ type: 'open', session: opened }).session?.current,
+      store.dispatch({ type: 'extension-state', extensionId: 'note', state: marked }).session?.current,
+      store.dispatch({ type: 'pencil', tile: first, point, colour: 0xaabbcc00 }).session?.current,
+      store.dispatch({ type: 'update-tile', tile: { ...first, labels: second.labels } }).session?.current,
+    ];
+    expect(store.dispatch({ type: 'undo' }).session?.current).toBe(versions[2]);
+    const expanded = { ...base.config, variantsX: 2 };
+    const changedConfig = store.dispatch({ type: 'config', config: expanded }).session?.current;
+    const rebuilt = store.dispatch({ type: 'rebuild' }).session?.current;
+    expect(rebuilt?.artwork.size).toBe(0);
+    expect(rebuilt?.extensionState.get('note')).toBe(marked);
+    expect(rebuilt?.draft.tiles.find(({ id }) => id === first.id)?.pixels.pixels.slice(0, 4)).toEqual(Uint8Array.of(170, 187, 204, 0));
+    const timeline = [...versions.slice(0, 3), changedConfig, rebuilt];
+    for (const version of timeline.slice(0, -1).reverse()) {
+      expect(store.dispatch({ type: 'undo' }).session?.current).toBe(version);
+    }
+    for (const version of timeline.slice(1)) {
+      expect(store.dispatch({ type: 'redo' }).session?.current).toBe(version);
+    }
+  });
+
+  test('rebuilding after undo never reassigns IDs from an abandoned branch', () => {
+    const store = createDocumentStore();
+    store.dispatch({ type: 'open', session: sessionFor() });
+    store.dispatch({ type: 'config', config: { ...base.config, variantsX: 2 } });
+    const firstBuild = store.dispatch({ type: 'rebuild' }).session;
+    store.dispatch({ type: 'undo' });
+    const secondBuild = store.dispatch({ type: 'rebuild' }).session;
+    if (!firstBuild || !secondBuild) throw new Error('The fixture must be open.');
+    const oldIds = new Set(firstBuild.current.draft.tiles.map(({ id }) => id));
+    const originalIds = new Set(base.tiles.map(({ id }) => id));
+    const newIds = secondBuild.current.draft.tiles.map(({ id }) => id);
+    expect(newIds).toEqual(expect.arrayContaining([...originalIds]));
+    expect(newIds.filter((id) => !originalIds.has(id)).every((id) => !oldIds.has(id))).toBe(true);
+    expect(new Set(newIds).size).toBe(newIds.length);
+  });
+
+  test('trims the oldest undoable states by retained image size and never jumps across a gap', () => {
+    const layout = { ...base.config, shortSide: 96 };
+    const largeBase = createAtlasTemplate(layout, true);
+    const tile = largeBase.tiles[0];
+    if (!tile) throw new Error('The fixture needs a tile.');
+    const historyBudget = 220_000;
+    let state = documentReducer(initialDocument, { type: 'open', session: sessionFor(openDraft(largeBase)) }, historyBudget);
+    const changes = [0x11887700, 0x22887700, 0x33887700, 0x44887700];
+    for (const colour of changes) state = documentReducer(state, { type: 'fill', tile, point, colour }, historyBudget);
+    expect(state.historyBytes).toBeLessThanOrEqual(historyBudget);
+    const last = state.session?.current;
+    const undone = documentReducer(state, { type: 'undo' }, historyBudget);
+    expect(undone.undo).toHaveLength(0);
+    expect(undone.session?.current.artwork.get(tile.id)?.pixels[0]).toBe(0x33);
+    expect(documentReducer(undone, { type: 'undo' }, historyBudget)).toBe(undone);
+    expect(documentReducer(undone, { type: 'redo' }, historyBudget).session?.current).toBe(last);
+    const oversized = documentReducer(state, { type: 'rebuild' }, historyBudget);
+    expect(oversized.undo).toHaveLength(0);
+  });
+
+  test('charges retained extension buffers against the shared history budget without calling project writers', () => {
+    const write = vi.fn(() => { throw new Error('Project writer failed.'); });
+    const estimateBytes = vi.fn((mask: Uint8Array) => mask.byteLength);
+    const extension = defineExtension<Uint8Array>({
+      id: 'mask',
+      projectState: { version: 1, initial: new Uint8Array(32), read: () => new Uint8Array(), write, estimateBytes },
+      tools: [{ id: 'mask', label: 'Mask', click: ({ x }) => new Uint8Array(x === 3 ? 5000 : 1200).fill(x) }],
+    });
+    const initialMask = extension.initialize();
+    const opened = sessionFor();
+    const session = { ...opened, current: { ...opened.current, extensionState: new Map([['mask', initialMask]]) } };
+    const firstMask = initialMask.tools.get('mask')?.({ tile: first, x: 1, y: 0 });
+    const secondMask = firstMask?.tools.get('mask')?.({ tile: first, x: 2, y: 0 });
+    const oversizedMask = secondMask?.tools.get('mask')?.({ tile: first, x: 3, y: 0 });
+    if (!firstMask || !secondMask || !oversizedMask) throw new Error('The fixture needs three mask edits.');
+
+    const historyBudget = 4096;
+    const initial = documentReducer(initialDocument, { type: 'open', session }, historyBudget);
+    const firstEdit = documentReducer(initial, { type: 'extension-state', extensionId: 'mask', state: firstMask }, historyBudget);
+    const secondEdit = documentReducer(firstEdit, { type: 'extension-state', extensionId: 'mask', state: secondMask }, historyBudget);
+    const guidesEdit = documentReducer(secondEdit, { type: 'guides', guides: false }, historyBudget);
+    const withoutGuidesEdit = documentReducer(guidesEdit, { type: 'undo' }, historyBudget);
+    const oldest = documentReducer(withoutGuidesEdit, { type: 'undo' }, historyBudget);
+    expect(withoutGuidesEdit.session?.current).toBe(secondEdit.session?.current);
+    expect(oldest.session?.current).toBe(firstEdit.session?.current);
+    expect(documentReducer(oldest, { type: 'undo' }, historyBudget)).toBe(oldest);
+    expect(documentReducer(oldest, { type: 'redo' }, historyBudget).session?.current).toBe(secondEdit.session?.current);
+
+    expect(() => documentReducer(
+      withoutGuidesEdit, { type: 'extension-state', extensionId: 'mask', state: oversizedMask }, historyBudget,
+    )).toThrow('This extension edit exceeds the undo history budget.');
+    expect(documentReducer(withoutGuidesEdit, { type: 'undo' }, historyBudget)).not.toBe(withoutGuidesEdit);
+    expect(estimateBytes).toHaveBeenCalledTimes(4);
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  test('randomized setting, undo, and redo sequences preserve chronological revisions', () => {
+    const store = createDocumentStore();
+    const original = sessionFor();
+    store.dispatch({ type: 'open', session: original });
+    let random = 0x7834a2bc;
+    const revisions = [0];
+    let position = 0;
+    let largest = 0;
+    for (let step = 0; step < 200; step++) {
+      random = (Math.imul(random, 1664525) + 1013904223) >>> 0;
+      const choice = (random >>> 24) % 3;
+      if (choice === 0) {
+        store.dispatch({ type: 'map-settings', settings: { ...original.current.mapSettings, seed: step + 2 } });
+        revisions.splice(++position, revisions.length, ++largest);
+      } else if (choice === 1) {
+        store.dispatch({ type: 'undo' });
+        position = Math.max(position - 1, 0);
+      } else {
+        store.dispatch({ type: 'redo' });
+        position = Math.min(position + 1, revisions.length - 1);
+      }
+      expect(store.getState().session?.current.revision).toBe(revisions[position]);
+    }
+  });
+});

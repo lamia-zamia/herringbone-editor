@@ -1,0 +1,5 @@
+{
+ "file": "header-short-side-0.png",
+ "rejected": "invalid short side / variation counts: [1, 2, 1, 2, 1, 1, 0, 192, 255]",
+ "expectedCode": "config.short-side"
+}

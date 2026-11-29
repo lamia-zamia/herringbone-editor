@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Extension failure test</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module">
+      import { mountEditor } from '../../../src/app/mount-editor';
+      import { defineExtension } from '../../../src/extension-api/editor-extension';
+
+      mountEditor([defineExtension({
+        id: 'failing-extension',
+        projectState: {
+          initial: false,
+          version: 1,
+          read: (data) => data,
+          estimateBytes: (state) => {
+            if (state === 'bad-estimate') return -1;
+            if (state === 'oversized') return 100 * 1024 ** 2;
+            return 8;
+          },
+          write: (broken) => {
+            if (broken) throw new Error('Test writer failed');
+            return broken;
+          },
+        },
+        tools: [
+          { id: 'break-tool', label: 'Break tool', click: () => { throw new Error('Test tool failed'); } },
+          { id: 'break-estimate', label: 'Break estimate', click: () => 'bad-estimate' },
+          { id: 'exceed-budget', label: 'Exceed budget', click: () => 'oversized' },
+          { id: 'break-writer', label: 'Break writer', click: () => true },
+        ],
+      })]);
+    </script>
+  </body>
+</html>

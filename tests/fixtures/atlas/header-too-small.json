@@ -1,0 +1,5 @@
+{
+ "file": "header-too-small.png",
+ "rejected": "image 40x32 too small for decoded minimum 22x33",
+ "expectedCode": "layout.image-too-small"
+}

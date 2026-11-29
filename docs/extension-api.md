@@ -1,0 +1,112 @@
+# Extension API
+
+The contract is `src/extension-api/editor-extension.ts`. The worked example is `examples/review-marks/`. Run `npm run dev` and open http://localhost:5173/herringbone-editor/examples/review-marks/. The example page is dev-only and is not in the production build.
+
+## Mounting
+
+A downstream application has one entry module:
+
+```ts
+import { mountEditor } from '../herringbone-editor/src/app/mount-editor';
+import { myExtension } from './my-extension';
+
+mountEditor([myExtension]);
+```
+
+The page needs a `<div id="root">`. Registration is static, at build time. The generic application uses `mountEditor([])`. Extension IDs must be unique within the mounted list.
+
+## Downstream setup
+
+```bash
+git submodule add https://github.com/<owner>/herringbone-editor.git herringbone-editor
+```
+
+| file | needs |
+|---|---|
+| `package.json` | The runtime dependencies from the editor's [package.json](../package.json), plus Vite, the Vite React plugin, TypeScript and the React type packages. Match the editor's version ranges. |
+| `vite.config.ts` | `base` set to the downstream Pages path and the React plugin. Nothing else is needed: the worker and CSS resolve through the submodule source. |
+| `tsconfig.json` | `"jsx": "react-jsx"`, `"types": ["vite/client"]`, DOM libs and `"moduleResolution": "bundler"`. Include only the downstream `src`, because `tsc` follows imports into the submodule. |
+| `index.html` | `<div id="root">` and a module script for the entry that calls `mountEditor`. |
+| CI | `actions/checkout` with `submodules: recursive` before `npm ci`. |
+
+- `tsc` checks the imported upstream source with the downstream compiler options. Match the editor's strict settings, including `noUncheckedIndexedAccess`.
+- Do not run `npm install` inside the submodule of a downstream checkout. Upstream imports would then resolve from the submodule's own `node_modules`, outside the downstream lockfile. Run upstream's own checks in a separate clone.
+- To update, move the submodule pointer to a new upstream commit. Then copy any changed dependency ranges from upstream `package.json`, and run the downstream typecheck, tests and build before committing the pointer.
+
+## Public imports
+
+- `src/app/mount-editor`
+- `src/extension-api/*`
+- the pure layers `src/core`, `src/png`, `src/format-stb` and `src/generator`
+
+Everything else under `src/app` is internal and may change without notice. `eslint.config.js` enforces this for `examples/`.
+
+## Contract
+
+Pass the extension's definition to `defineExtension<State>(definition)` and pass the returned registration to `mountEditor`. A stateless definition can omit the type argument and codec.
+
+```ts
+import { defineExtension } from '../herringbone-editor/src/extension-api/editor-extension';
+
+export const example = defineExtension<readonly string[]>({
+  id: 'review-example',
+  projectState: {
+    version: 1,
+    initial: [],
+    read(data) {
+      if (!Array.isArray(data) || !data.every((id) => typeof id === 'string')) {
+        throw new Error('Expected a list of tile IDs.');
+      }
+      return data;
+    },
+    write: (ids) => ids,
+    estimateBytes: (ids) => ids.reduce((bytes, id) => bytes + 8 + 2 * id.length, 24),
+  },
+  tools: [{
+    id: 'mark',
+    label: 'Mark tile',
+    click: ({ tile }, ids) => ids.includes(tile.id) ? undefined : [...ids, tile.id],
+  }],
+});
+```
+
+| field | behaviour |
+|---|---|
+| `id` | Namespaces project data and tool and overlay keys. IDs use letters, digits, hyphens or underscores. Use unique tool IDs and unique overlay IDs within each extension. Prefix diagnostic codes with the extension ID. |
+| `projectState` | `version`, `initial`, `read(data, version)`, `write(state)`, `estimateBytes(state)`. State starts as `initial` for a new tileset or PNG, and is `undefined` for an extension without `projectState`. |
+| `tools` | One toolbar button each. A primary click on an artwork canvas tile in Atlas, Map or Seams calls `click({ tile, x, y }, state)` with tile pixel coordinates. A returned state becomes one undo step in the shared paint and authoring history. `undefined` changes nothing. |
+| `overlays` | `marks(tile, state)` returns rectangles in tile pixels. The Atlas, Map, Seams and Authoring artwork canvases draw them as 2-pixel outlines under the tile outlines. Each overlay gets a toolbar checkbox, on by default. |
+| `validate(tileset, state)` | Diagnostics appear in the footer. Any `error` disables Export PNG. Saving a project still works. |
+
+Every tile an extension receives carries its current edited pixels in `tile.pixels`. Treat the tiles, pixel buffers and state as read-only. Return a new state from `click` to record an undoable change. Returning the existing state object leaves the document unchanged.
+
+Return a nonnegative safe integer from `estimateBytes`. Include backing buffers and collection entries. Count the full backing buffer of any view that keeps the buffer alive. The editor measures each state once and charges both states when an edit replaces one, so shared data may be counted more than once. Use a cheap estimate independent of the saved representation. The editor rejects an extension edit that exceeds the history budget so each accepted tool action has an undo step.
+
+Overlays and validators run synchronously on the main thread. The host reuses overlay results while the tile and extension state are unchanged, so callbacks should depend only on their arguments. Whole-tileset validators rerun when the configuration, visible artwork or extension state changes.
+
+## Project data
+
+Project files and local recovery store state under `extensions.<id>` as `{ version, data }`. `read` receives a `JsonValue`, and `write` returns one. Values must be plain objects with enumerable string keys, dense arrays, strings, finite numbers, booleans or null. An extension value may contain up to one million nodes, with a maximum nesting depth of 256. The host copies the value for saving and reports a diagnostic when serialization fails.
+
+`read` receives data from its own version or any earlier one, so migrations live there. Data from a newer version, or a `read` that throws, stops the project from opening with a message naming the extension.
+
+Data for an extension the running editor does not include is kept as saved and written back unchanged, with a `project.unknown-extension` info diagnostic. A project from a downstream editor survives a round trip through the generic one.
+
+Tile IDs are project-local. An imported PNG starts with IDs in atlas slot order. A rebuild preserves each existing tile's ID as the tile moves, and a blank tile receives a fresh ID. Project files and recovery preserve the IDs. A standalone PNG stores the canonical layout and samples, so reopening it assigns IDs from its slots.
+
+## Failures
+
+| extension code | result |
+|---|---|
+| `validate` throws | `extension.failed` error, which blocks export |
+| `marks` throws or returns invalid geometry | `extension.failed` warning. That overlay draws no marks on the affected tile. |
+| `click` throws | `extension.failed` warning and no changes |
+| `estimateBytes` throws or returns an invalid size | The editor rejects that tool result or stops opening that project. |
+| `read` throws | the project does not open |
+| `write` throws or returns invalid JSON data | `extension.failed` error blocks project downloads and recovery snapshots. Undo the tool action that caused the error to restore the previous state. |
+
+## Limitations
+
+- Tools are single clicks that change extension state. They cannot paint, drag or select.
+- The inspector previews and tile browser thumbnails show artwork samples. Extension interactions and overlays use the artwork canvases listed above.
+

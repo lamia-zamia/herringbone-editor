@@ -1,0 +1,5 @@
+{
+ "file": "header-edge-c4-33.png",
+ "rejected": "invalid constraint colour counts: [1, 1, 1, 1, 33, 1, 1, 1, 4]",
+ "expectedCode": "config.label-count"
+}
