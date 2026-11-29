@@ -50,6 +50,29 @@ async function pixelPosition(atlas: Locator, x: number, y: number) {
   return { x: (x + 0.5) * zoom, y: (y + 0.5) * zoom };
 }
 
+test('lists the source and serves both license files from the Help menu', async ({ page }) => {
+  await page.goto('./');
+  const help = page.getByRole('button', { name: 'Help', exact: true });
+  await help.click();
+  await help.press('ArrowDown');
+  const source = page.getByRole('link', { name: 'Source code' });
+  await expect(source).toBeFocused();
+  await expect(source).toHaveAttribute('href', 'https://github.com/lamia-zamia/herringbone-editor');
+
+  const notices = [
+    { label: 'License (AGPL v3)', markers: ['GNU AFFERO GENERAL PUBLIC LICENSE'] },
+    { label: 'Third-party notices', markers: ['fast-png', 'scheduler', 'Pako zlib notice', 'Vite module-preload polyfill'] },
+  ];
+  for (const { label, markers } of notices) {
+    const href = await page.getByRole('link', { name: label, exact: true }).getAttribute('href');
+    expect(href).toBeTruthy();
+    const response = await page.request.get(new URL(href ?? '', page.url()).href);
+    expect(response.ok()).toBe(true);
+    const text = await response.text();
+    for (const marker of markers) expect(text).toContain(marker);
+  }
+});
+
 test('opens an atlas, generates a map in the worker and exports exact samples', async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto('./');

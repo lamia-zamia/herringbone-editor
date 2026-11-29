@@ -25,4 +25,6 @@ Recovery stores project snapshots in IndexedDB. Snapshot and recent-list changes
 
 ## Deployment
 
-The CI workflow runs the [project checks](testing.md) and deploys `dist/` to GitHub Pages from `main`. Set the Pages source to GitHub Actions. If the repository name changes, update the Vite base path and Playwright's preview path.
+The CI workflow runs the [project checks](testing.md) and deploys `dist/` to GitHub Pages from `main`. In the repository's Pages settings, select **GitHub Actions** as the publishing source. **Deploy from a branch** also starts GitHub's automatic Jekyll deployment, which can publish alongside the Vite workflow. If the repository name changes, update the Vite base path, Playwright's preview path and the editor's source link.
+
+The production build includes `LICENSE.txt` and `third-party-licenses.txt`. The editor's **Help** menu links to both files and the source repository.

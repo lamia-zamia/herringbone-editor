@@ -29,7 +29,7 @@ button:not(:disabled):hover, .button:hover {
   background-color: var(--hover);
 }
 
-button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible {
+button:focus-visible, a.button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -193,7 +193,7 @@ input[type='number'], input[type='text'], select {
   box-shadow: 0 8px 18px var(--shadow);
 }
 
-.editor-menu button {
+.editor-menu button, .editor-menu a.button {
   display: flex;
   justify-content: space-between;
   gap: 14px;
@@ -202,6 +202,8 @@ input[type='number'], input[type='text'], select {
   white-space: nowrap;
   min-height: 29px;
 }
+
+.editor-menu a.button { box-sizing: border-box; align-items: center; text-decoration: none; }
 
 .editor-menu button[aria-pressed='true'], .dock-toggle[aria-pressed='true'],
 .tile-filters button[aria-pressed='true'] {

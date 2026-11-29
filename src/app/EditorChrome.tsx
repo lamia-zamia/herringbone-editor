@@ -4,8 +4,9 @@ import { THEMES, WORKSPACES, WORKSPACE_DETAILS, type Dock, type Theme, type Work
 import type { ArtworkEditor } from './useArtworkEditor';
 import { usePopoverDismissal } from './usePopoverDismissal';
 
-type Menu = 'file' | 'edit' | 'view';
+type Menu = 'file' | 'edit' | 'view' | 'help';
 const DOCK_NAMES = { left: 'Tile browser', right: 'Inspector' } as const;
+const SOURCE_CODE = 'https://github.com/lamia-zamia/herringbone-editor';
 
 interface EditorChromeProps {
   fileName?: string;
@@ -67,7 +68,7 @@ export function EditorChrome({
   const navigateMenu = (event: KeyboardEvent<HTMLElement>) => {
     if (!openMenu) return;
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Home' || event.key === 'End') {
-      const items = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[data-editor-popup] button:not(:disabled)')];
+      const items = [...event.currentTarget.querySelectorAll<HTMLElement>('[data-editor-popup] :is(button:not(:disabled), a[href])')];
       if (!items.length) return;
       event.preventDefault();
       const focused = items.findIndex((item) => item === document.activeElement);
@@ -123,6 +124,13 @@ export function EditorChrome({
             <button key={choice} type="button" className="theme-option" aria-pressed={theme === choice}
               onClick={() => run(() => onTheme(choice))}>{choice}</button>
           ))}
+        </>)}
+        {menu('help', 'Help', <>
+          <a className="button" href={SOURCE_CODE} target="_blank" rel="noopener" onClick={() => close(true)}>Source code</a>
+          <a className="button" href={import.meta.env.DEV ? SOURCE_CODE + '/blob/main/LICENSE' : import.meta.env.BASE_URL + 'LICENSE.txt'}
+            target="_blank" rel="noopener" onClick={() => close(true)}>License (AGPL v3)</a>
+          {!import.meta.env.DEV && <a className="button" href={import.meta.env.BASE_URL + 'third-party-licenses.txt'}
+            target="_blank" rel="noopener" onClick={() => close(true)}>Third-party notices</a>}
         </>)}
       </nav>
       <nav className="editor-workspaces" aria-label="Workspace">
