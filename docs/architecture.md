@@ -6,7 +6,7 @@ The editor is a React application built with Vite. Its format and generation cod
 - `src/png` checks and decodes PNGs into straight RGBA8 samples.
 - `src/format-stb` handles atlas headers, slot order, imports and exports. See the [atlas format](format.md).
 - `src/generator` follows the STB v0.7 traversal and accepts an injected random source. The editor uses mulberry32 for repeatable previews.
-- `src/extension-api` defines the [extension contract](extension-api.md).
+- `src/extension-api` defines the [extension contract](extension-api.md). The optional artwork panel references React component types at compile time.
 - `src/app` contains the editor UI, document state, extension host and browser workers.
 
 ESLint checks import boundaries. `tsconfig.pure.json` checks the browser-independent code without DOM types. Add new pure layers to both. Tests can import across layers.

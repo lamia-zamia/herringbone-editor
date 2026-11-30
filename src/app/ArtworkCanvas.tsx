@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, type PointerEvent } from 'react';
 import { blitImage, rectContains, type Rect, type RgbaImage } from '../core/rgba-image';
 import type { Tile } from '../core/tileset';
+import type { OverlayMark } from '../extension-api/editor-extension';
 import { pixelOffset, readColour, tileArtwork, type Artwork, type PixelPoint } from './artwork';
 import { context2d, displayImageData } from './paint-image';
 import type { ArtworkEditor } from './useArtworkEditor';
@@ -22,16 +23,19 @@ export interface Outline {
   readonly rect: Rect;
   readonly colour: string;
   readonly lineWidth: number;
+  readonly fill?: boolean;
 }
 
 interface ArtworkCanvasProps {
   readonly surface: ArtworkSurface;
   readonly editor: ArtworkEditor;
+  readonly previewImage?: RgbaImage;
   readonly zoom: number;
   readonly label: string;
-  readonly outlines?: readonly Outline[];
+  readonly paths: ReturnType<typeof artworkOverlayPaths>['paths'];
   readonly findPlacement: FindPlacement;
   readonly onInspect?: (placement: ArtworkPlacement) => void;
+  readonly onPickPixel?: (point: PixelPoint) => void;
   readonly onHover?: (point: PixelPoint | null) => void;
 }
 
@@ -43,20 +47,40 @@ interface Gesture {
   readonly anchor: PixelPoint;
 }
 
-const rectanglePath = ({ x, y, width, height }: Rect) => `M${x},${y}h${width}v${height}h${-width}Z`;
+const rectanglePath = ({ x, y, width, height }: Rect, offsetX = 0, offsetY = 0) => `M${x + offsetX},${y + offsetY}h${width}v${height}h${-width}Z`;
 const BATCH_DRAW_THRESHOLD = 1024;
+const MAX_DRAWN_EXTENSION_MARKS = 16_384;
 
-function outlinePaths(outlines: readonly Outline[]) {
-  const groups: { colour: string; lineWidth: number; paths: string[] }[] = [];
-  for (const { rect, colour, lineWidth } of outlines) {
+export function artworkOverlayPaths(
+  placements: readonly ArtworkPlacement[], marks: ReadonlyMap<string, readonly OverlayMark[]>, outlines: readonly Outline[],
+) {
+  const groups: { colour: string; lineWidth: number; fill: boolean; paths: string[] }[] = [];
+  const addPath = (path: string, colour: string, lineWidth: number, fill = false) => {
     const last = groups.at(-1);
-    if (last?.colour === colour && last.lineWidth === lineWidth) {
-      last.paths.push(rectanglePath(rect));
+    if (last?.colour === colour && last.lineWidth === lineWidth && last.fill === fill) {
+      last.paths.push(path);
     } else {
-      groups.push({ colour, lineWidth, paths: [rectanglePath(rect)] });
+      groups.push({ colour, lineWidth, fill, paths: [path] });
+    }
+  };
+  let limited = false;
+  if (marks.size > 0) {
+    let markCount = 0;
+    placementLoop: for (const { tile, rect } of placements) {
+      const tileMarks = marks.get(tile.id);
+      if (!tileMarks) continue;
+      for (const mark of tileMarks) {
+        if (markCount === MAX_DRAWN_EXTENSION_MARKS) {
+          limited = true;
+          break placementLoop;
+        }
+        addPath(rectanglePath(mark.rect, rect.x, rect.y), mark.colour, 2, mark.fill);
+        markCount++;
+      }
     }
   }
-  return groups.map(({ colour, lineWidth, paths }) => ({ colour, lineWidth, path: paths.join('') }));
+  for (const { rect, colour, lineWidth, fill } of outlines) addPath(rectanglePath(rect), colour, lineWidth, fill);
+  return { paths: groups.map(({ colour, lineWidth, fill, paths }) => ({ colour, lineWidth, fill, path: paths.join('') })), limited };
 }
 
 type FindPlacement = (point: PixelPoint) => ArtworkPlacement | undefined;
@@ -137,12 +161,11 @@ function drawArtwork(canvas: HTMLCanvasElement, surface: ArtworkSurface, artwork
   }
 }
 
-export function ArtworkCanvas({ surface, editor, zoom, label, outlines, findPlacement, onInspect, onHover }: ArtworkCanvasProps) {
+export function ArtworkCanvas({ surface, editor, previewImage, zoom, label, paths, findPlacement, onInspect, onPickPixel, onHover }: ArtworkCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const lastDraw = useRef<{ surface: ArtworkSurface; artwork: Artwork } | null>(null);
   const gesture = useRef<Gesture | null>(null);
   const { artwork, colour, secondaryColour, tool, dispatch, selection, setPaintColour, rememberPaintColour, extensionHost } = editor;
-  const { marks } = extensionHost;
   const { width, height } = surface;
 
   useLayoutEffect(() => () => {
@@ -153,25 +176,22 @@ export function ArtworkCanvas({ surface, editor, zoom, label, outlines, findPlac
 
   useLayoutEffect(() => {
     if (!canvasRef.current) return;
+    if (previewImage) {
+      context2d(canvasRef.current).putImageData(displayImageData(previewImage), 0, 0);
+      lastDraw.current = null;
+      return;
+    }
     const previous = lastDraw.current;
     drawArtwork(canvasRef.current, surface, artwork, previous?.surface === surface ? previous.artwork : null);
     lastDraw.current = { surface, artwork };
-  }, [surface, artwork]);
+  }, [surface, artwork, previewImage]);
 
-  const paths = useMemo(() => {
-    const markOutlines = surface.placements.flatMap(({ tile, rect }) => (marks.get(tile.id) ?? []).map((mark) => ({
-      rect: { ...mark.rect, x: rect.x + mark.rect.x, y: rect.y + mark.rect.y },
-      colour: mark.colour,
-      lineWidth: 2,
-    })));
-    return outlinePaths([...markOutlines, ...outlines ?? []]);
-  }, [surface, marks, outlines]);
   const selectionPath = useMemo(() => {
-    if (!selection) return '';
+    if (!selection || previewImage) return '';
     return surface.placements.filter(({ tile }) => tile.id === selection.tileId).map(({ rect }) =>
-      rectanglePath({ ...selection.rect, x: rect.x + selection.rect.x, y: rect.y + selection.rect.y }),
+      rectanglePath(selection.rect, rect.x, rect.y),
     ).join('');
-  }, [surface, selection]);
+  }, [surface, selection, previewImage]);
 
   const updateGesture = (active: Gesture, point: PixelPoint) => {
     const { placement: { tile, rect }, anchor } = active;
@@ -201,6 +221,7 @@ export function ArtworkCanvas({ surface, editor, zoom, label, outlines, findPlac
       const image = tileArtwork(artwork, tile);
       const sample = readColour(image.pixels, pixelOffset(image, local));
       setPaintColour(secondary ? 'secondary' : 'foreground', sample);
+      onPickPixel?.(point);
       return;
     }
     const paintColour = tool === 'eraser' ? 0 : secondary ? secondaryColour : colour;
@@ -208,6 +229,7 @@ export function ArtworkCanvas({ surface, editor, zoom, label, outlines, findPlac
       extensionHost.clickTool(tool, tile, local.x, local.y);
     } else if (tool === 'inspect') {
       onInspect?.(placement);
+      onPickPixel?.(point);
     } else if (tool === 'fill') {
       rememberPaintColour(paintColour);
       dispatch({ type: 'fill', tile, point: local, colour: paintColour });
@@ -258,8 +280,9 @@ export function ArtworkCanvas({ surface, editor, zoom, label, outlines, findPlac
       />
       {(paths.length > 0 || selectionPath) && (
         <svg className="artwork-overlays" aria-hidden="true" viewBox={`0 0 ${width} ${height}`}>
-          {paths.map(({ colour, lineWidth, path }, index) => (
-            <path key={index} d={path} fill="none" stroke={colour} strokeWidth={lineWidth} vectorEffect="non-scaling-stroke" />
+          {paths.map(({ colour, lineWidth, fill, path }, index) => (
+            <path key={index} d={path} fill={fill ? colour : 'none'} stroke={fill ? 'none' : colour}
+              strokeWidth={lineWidth} vectorEffect="non-scaling-stroke" />
           ))}
           {selectionPath && <path className="artwork-selection" d={selectionPath} fill="none" vectorEffect="non-scaling-stroke" />}
         </svg>

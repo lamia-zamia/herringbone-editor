@@ -1,11 +1,17 @@
-import type { Diagnostic } from '../core/diagnostic';
+import type { Diagnostic, DiagnosticLocation } from '../core/diagnostic';
 
-export function DiagnosticList({ diagnostics }: { diagnostics: readonly Diagnostic[] }) {
+export function DiagnosticList({ diagnostics, onLocation }: {
+  diagnostics: readonly Diagnostic[];
+  onLocation?: (location: DiagnosticLocation) => void;
+}) {
   return (
     <ul className="diagnostics">
-      {diagnostics.map((diagnostic, index) => (
-        <li key={index} className={diagnostic.severity}>
-          <strong>{diagnostic.severity}</strong> {diagnostic.message} <code>{diagnostic.code}</code>
+      {diagnostics.map(({ severity, message, code, location }, index) => (
+        <li key={index} className={severity}>
+          <strong>{severity}</strong> {message} <code>{code}</code>
+          {location && onLocation && (
+            <button type="button" onClick={() => onLocation(location)}>Go to {location.tileId} ({location.x}, {location.y})</button>
+          )}
         </li>
       ))}
     </ul>

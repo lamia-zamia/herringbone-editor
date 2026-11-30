@@ -9,6 +9,7 @@
     <output aria-label="Action result"></output>
     <button type="button" id="reject-pending">Reject pending action</button>
     <script type="module">
+      import { createElement } from 'react';
       import { mountEditor } from '../../../src/app/mount-editor';
       import { defineExtension } from '../../../src/extension-api/editor-extension';
 
@@ -19,8 +20,30 @@
       const validation = defineExtension({
         id: 'test-validation',
         validate: () => validationEnabled
-          ? [{ severity: 'info', code: 'test-validation.enabled', message: 'External validation enabled.' }]
+          ? [{ severity: 'info', code: 'test-validation.enabled', message: 'External validation enabled.', location: { tileId: 'H0', x: 1, y: 1 } }]
           : [],
+      });
+      const artwork = defineExtension({
+        id: 'test-artwork',
+        artworkPanel: ({ setPaintColour }) => createElement('div', null,
+          createElement('button', { onClick: () => setPaintColour('foreground', 0x23456738) }, 'Choose foreground sample'),
+          createElement('button', { onClick: () => setPaintColour('secondary', 0x13579b24) }, 'Choose secondary sample')),
+        inspectPixel: ({ x, y, rgba }) => [
+          { label: 'RGBA hex', value: rgba.toString(16).padStart(8, '0') },
+          { label: 'Tile coordinates', value: `${x}, ${y}` },
+          { label: 'Test context', value: validationEnabled ? 'Enabled' : 'Disabled' },
+        ],
+        overlays: [{
+          id: 'sample', label: 'Test highlight', initiallyVisible: false,
+          marks: ({ id, pixels }) => id === 'H0' && pixels.pixels[23] === 0x38
+            ? [{ rect: { x: 1, y: 1, width: 1, height: 1 }, colour: validationEnabled ? '#23456766' : '#65432166', fill: true }]
+            : [],
+        }],
+      });
+      const denseMarks = Array.from({ length: 16_384 }, () => ({ rect: { x: 0, y: 0, width: 1, height: 1 }, colour: '#876543' }));
+      const dense = defineExtension({
+        id: 'test-dense',
+        overlays: [{ id: 'dense', label: 'Dense marks', marks: ({ id }) => id === 'H0' || id === 'H1' ? denseMarks : [] }],
       });
       const menu = {
         id: 'test-menu',
@@ -33,20 +56,21 @@
           }) },
           { label: 'Toggle validation', run: () => {
             validationEnabled = !validationEnabled;
-            editor.refreshValidation();
+            editor.refreshExtensionContext();
           } },
           { label: 'Reject', run: () => Promise.reject(new Error('Test asynchronous failure')) },
         ],
       };
       const menus = [menu, { id: 'test-menu-trigger', label: 'Second menu', actions: menu.actions.slice(0, 1) }];
-      const invalid = new URLSearchParams(location.search).get('invalid');
+      const params = new URLSearchParams(location.search);
+      const invalid = params.get('invalid');
       if (invalid === 'id') menus.push({ ...menu, id: 'invalid id' });
       if (invalid === 'duplicate-id') menus.push(menu);
       if (invalid === 'duplicate-label') menus.push({ ...menu, id: 'duplicate-label', actions: [menu.actions[0], menu.actions[0]] });
 
       let editor;
       try {
-        editor = mountEditor([validation], menus);
+        editor = mountEditor(params.has('artwork') ? [validation, artwork] : params.has('dense') ? [dense] : [validation], menus);
       } catch (error) {
         result.value = error.message;
       }

@@ -1,6 +1,9 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { createServer, type ViteDevServer } from 'vite';
+import { decodePng } from '../../src/png/decode-png';
 
 let server: ViteDevServer;
 let fixtureUrl: string;
@@ -121,12 +124,103 @@ test('refreshes external diagnostics while preserving unsaved artwork and histor
   await page.getByRole('button', { name: 'Toggle validation' }).click();
   await footer.getByText('2 diagnostics', { exact: true }).click();
   await expect(footer.getByText('External validation enabled.')).toBeVisible();
-  await atlas.hover({ position: await pixelPosition() });
-  await expect(readout).toHaveText(edited ?? '');
+  await expect.poll(async () => {
+    // Expanding diagnostics can resize the viewport and change its fit zoom.
+    await atlas.hover({ position: await pixelPosition() });
+    return readout.textContent();
+  }).toBe(edited);
   await expect(fileName).toHaveText('corner-full.png · Unsaved');
 
   await page.keyboard.press('Control+z');
   await expect(readout).toHaveText(original ?? '');
   await expect(fileName).toHaveText('corner-full.png');
   await expect(footer.getByText('External validation enabled.')).toBeVisible();
+});
+
+test('uses extension paint, inspection and display overlays on exact RGBA artwork', async ({ page }) => {
+  await page.goto(fixtureUrl + '?artwork');
+  const fixture = fileURLToPath(new URL('../fixtures/atlas/corner-full.png', import.meta.url));
+  await page.locator('input[type=file]').setInputFiles(fixture);
+  const atlas = page.getByRole('img', { name: 'Tileset atlas artwork' });
+  const readout = page.locator('.pixel-readout');
+  const pixelPosition = (x: number) => atlas.evaluate((canvas: HTMLCanvasElement, pixelX) => {
+    const zoom = canvas.getBoundingClientRect().width / canvas.width;
+    return { x: (pixelX + 0.5) * zoom, y: 4.5 * zoom };
+  }, x);
+
+  await page.getByRole('button', { name: 'Choose foreground sample' }).click();
+  await page.getByRole('button', { name: 'Choose secondary sample' }).click();
+  await page.getByRole('button', { name: 'Pencil', exact: true }).click();
+  await atlas.click({ position: await pixelPosition(2) });
+  await expect(readout).toContainText('RGBA 35, 69, 103, 56');
+  await atlas.click({ position: await pixelPosition(3), button: 'right' });
+  await expect(readout).toContainText('RGBA 19, 87, 155, 36');
+
+  const highlight = page.locator('.artwork-overlays path[fill="#65432166"]');
+  await expect(highlight).toHaveCount(0);
+  const extensions = page.getByRole('button', { name: 'Extensions', exact: true });
+  await extensions.click();
+  await page.getByRole('checkbox', { name: 'Test highlight' }).check();
+  await extensions.click();
+  await expect(highlight).toHaveAttribute('d', 'M2,4h1v1h-1Z');
+
+  await atlas.hover({ position: await pixelPosition(3) });
+  await page.keyboard.press('Control+z');
+  await expect(readout).not.toContainText('RGBA 19, 87, 155, 36');
+  await page.keyboard.press('Control+z');
+  await expect(highlight).toHaveCount(0);
+  await page.keyboard.press('Control+y');
+  await expect(highlight).toHaveCount(1);
+  await page.keyboard.press('Control+y');
+  await expect(readout).toContainText('RGBA 19, 87, 155, 36');
+
+  await page.getByRole('button', { name: 'Eyedropper', exact: true }).click();
+  await atlas.click({ position: await pixelPosition(3) });
+  await page.getByRole('button', { name: 'Foreground color', exact: true }).click();
+  await expect(page.getByRole('textbox', { name: 'RGBA paint colour' })).toHaveValue('#13579B24');
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('button', { name: 'Test menu', exact: true }).click();
+  await page.getByRole('button', { name: 'Toggle validation' }).click();
+  await expect(highlight).toHaveCount(0);
+  const refreshedHighlight = page.locator('.artwork-overlays path[fill="#23456766"]');
+  await expect(refreshedHighlight).toHaveAttribute('d', 'M2,4h1v1h-1Z');
+  await page.getByRole('contentinfo').getByText('2 diagnostics', { exact: true }).click();
+  await page.getByRole('button', { name: 'Go to H0 (1, 1)' }).click();
+  await expect(readout).toContainText('x 2, y 4 · RGBA 35, 69, 103, 56');
+  const alignmentError = await refreshedHighlight.evaluate((path) => {
+    const canvas = path.closest('.artwork-surface')?.querySelector('canvas');
+    if (!canvas) throw new Error('The overlay has no artwork canvas.');
+    const { x, y, width } = canvas.getBoundingClientRect();
+    const mark = path.getBoundingClientRect();
+    const zoom = width / canvas.width;
+    return Math.max(Math.abs(mark.x - x - zoom * 2), Math.abs(mark.y - y - zoom * 4), Math.abs(mark.width - zoom));
+  });
+  expect(alignmentError).toBeLessThan(1);
+  await page.getByText('Pixel details', { exact: true }).click();
+  await expect(page.getByLabel('Pixel details')).toContainText('Enabled');
+
+  await page.getByRole('button', { name: 'File', exact: true }).click();
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export PNG…' }).click()]);
+  const exported = decodePng(readFileSync(await download.path()));
+  expect([exported.width, exported.height]).toEqual([125, 239]);
+  // Pillow RGBA hash of the fixture with only (2, 4) and (3, 4) replaced by the selected samples.
+  expect(createHash('sha256').update(exported.pixels).digest('hex')).toBe('f52775e7ae9e15ebb6fc7060b249c8327a98b3a1ab187adbd0b81a69dad69191');
+});
+
+test('limits rendered extension marks and keeps built-in outlines', async ({ page }) => {
+  await page.goto(fixtureUrl + '?dense');
+  await page.locator('input[type=file]').setInputFiles(fileURLToPath(new URL('../fixtures/atlas/corner-full.png', import.meta.url)));
+  const notice = page.getByRole('status').filter({ hasText: 'Extension overlay limit reached. Some marks are hidden.' });
+  await expect(notice).toBeVisible();
+  const denseMarks = page.locator('.artwork-overlays path[stroke="#876543"]');
+  expect((await denseMarks.getAttribute('d'))?.match(/M/g)).toHaveLength(16_384);
+  const headerOutline = page.locator('.artwork-overlays path[stroke="#e0007a"]');
+  await expect(headerOutline).toBeVisible();
+
+  await page.getByRole('button', { name: 'Extensions', exact: true }).click();
+  await page.getByRole('checkbox', { name: 'Dense marks' }).uncheck();
+  await expect(notice).toHaveCount(0);
+  await expect(denseMarks).toHaveCount(0);
+  await expect(headerOutline).toBeVisible();
 });

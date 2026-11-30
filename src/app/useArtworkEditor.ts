@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
-import type { EditorExtension } from '../extension-api/editor-extension';
+import type { EditorExtension, PaintColourTarget } from '../extension-api/editor-extension';
 import { createDocumentStore, EMPTY_ARTWORK } from './document-state';
 import { useExtensionHost, type RegisteredTool } from './useExtensionHost';
 
@@ -14,24 +14,24 @@ export const ARTWORK_TOOLS = {
 
 export type BuiltInTool = keyof typeof ARTWORK_TOOLS;
 export type ArtworkTool = BuiltInTool | RegisteredTool;
-export type PaintColourTarget = 'foreground' | 'secondary';
 
 export const BUILT_IN_TOOLS: readonly BuiltInTool[] = ['inspect', 'pencil', 'eraser', 'fill', 'eyedropper', 'select'];
 const SHORTCUT_TO_TOOL = new Map(BUILT_IN_TOOLS.map((name) => [ARTWORK_TOOLS[name].shortcut.toLowerCase(), name]));
 
-export function useArtworkEditor(extensions: readonly EditorExtension[], validationRevision: number) {
+export function useArtworkEditor(extensions: readonly EditorExtension[], extensionRevision: number) {
   const [store] = useState(createDocumentStore);
   const { dispatch, subscribe, getState } = store;
   const state = useSyncExternalStore(subscribe, getState);
   const { session } = state;
-  const extensionHost = useExtensionHost(extensions, session, store, validationRevision);
+  const extensionHost = useExtensionHost(extensions, session, store, extensionRevision);
   const [tool, setTool] = useState<ArtworkTool>('inspect');
   const [paintColours, setPaintColours] = useState({ foreground: 0x000000ff, secondary: 0xffffffff });
   const [recentColours, setRecentColours] = useState<readonly number[]>([]);
 
-  const setPaintColour = (target: PaintColourTarget, colour: number) => {
+  const setPaintColour = useCallback((target: PaintColourTarget, colour: number) => {
+    if (!Number.isInteger(colour) || colour < 0 || colour > 0xffffffff) throw new RangeError('Paint colour must be a packed unsigned RGBA value.');
     setPaintColours((current) => current[target] === colour ? current : { ...current, [target]: colour });
-  };
+  }, []);
 
   const swapColours = useCallback(() => {
     setPaintColours(({ foreground, secondary }) => ({ foreground: secondary, secondary: foreground }));

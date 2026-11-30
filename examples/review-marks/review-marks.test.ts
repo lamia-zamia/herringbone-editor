@@ -14,8 +14,8 @@ describe('review marks example extension', () => {
     const reviewed = unmarked.tools.get('toggle-reviewed')?.({ tile: first, x: 0, y: 0 });
     expect(reviewed?.write?.()).toEqual([first.id]);
     expect(reviewed?.tools.get('toggle-reviewed')?.({ tile: first, x: 2, y: 1 })?.write?.()).toEqual([]);
-    expect(reviewed?.overlays.get('reviewed')?.(first)).toEqual([{ rect: { x: 0, y: 0, width: 6, height: 3 }, colour: '#00b050' }]);
-    expect(reviewed?.overlays.get('reviewed')?.(second)).toEqual([]);
+    expect(reviewed?.overlays.get('reviewed')?.(first, 1)).toEqual([{ rect: { x: 0, y: 0, width: 6, height: 3 }, colour: '#00b050' }]);
+    expect(reviewed?.overlays.get('reviewed')?.(second, 1)).toEqual([]);
     expect(reviewed?.validate?.(base)).toEqual([{
       severity: 'info',
       code: 'review-marks.unreviewed',

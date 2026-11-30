@@ -13,12 +13,12 @@ export function mountEditor(extensions: readonly EditorExtension[], menus: reado
     throw new Error('The page has no #root element');
   }
   const root = createRoot(rootElement);
-  const render = (validationRevision: number) => root.render(
+  const render = (extensionRevision: number) => root.render(
     <StrictMode>
-      <App extensions={extensions} menus={menus} validationRevision={validationRevision} />
+      <App extensions={extensions} menus={menus} extensionRevision={extensionRevision} />
     </StrictMode>,
   );
-  let validationRevision = 0;
-  render(validationRevision);
-  return { refreshValidation: () => render(++validationRevision) };
+  let extensionRevision = 0;
+  render(extensionRevision);
+  return { refreshExtensionContext: () => render(++extensionRevision) };
 }

@@ -86,12 +86,14 @@ describe('extension overlays', () => {
     const tiles = base.tiles.map((tile) => selectTile(artwork, tile));
     select([extension], new Set(), tiles, state);
     expect(marks).toHaveBeenCalledTimes(base.tiles.length + 1);
-    expect(marks).toHaveBeenLastCalledWith({ ...first, pixels: edited }, undefined);
+    expect(marks).toHaveBeenLastCalledWith({ ...first, pixels: edited }, undefined, 16_385);
     select([extension], new Set(), base.tiles, state);
     expect(marks).toHaveBeenCalledTimes(base.tiles.length + 1);
+    select([extension], new Set(), base.tiles, state, 1);
+    expect(marks).toHaveBeenCalledTimes(2 * base.tiles.length + 1);
   });
 
-  it('collects overlays larger than the engine argument limit', () => {
+  it('limits a large tile overlay while collecting other overlays', () => {
     const manyMarks = Array.from({ length: 200_000 }, () => red);
     const extension = defineExtension({ id: 'large', overlays: [
       { id: 'large', label: 'Large', marks: () => manyMarks },
@@ -99,9 +101,28 @@ describe('extension overlays', () => {
     ] });
     const state = readExtensionData([extension], {}).state;
     const result = createOverlaySelector()([extension], new Set(), [first], state);
-    expect(result.marks.get(first.id)).toHaveLength(manyMarks.length + 1);
+    expect(result.marks.get(first.id)).toHaveLength(16_384 + 1);
     expect(result.marks.get(first.id)?.at(-1)).toBe(blue);
     expect(result.diagnostics).toEqual([]);
+    expect(result.limited).toBe(true);
+  });
+
+  it('bounds aggregate overlay collection and reports omitted marks', () => {
+    const tileMarks = Array.from({ length: 16_384 }, () => red);
+    const marks = vi.fn(() => tileMarks);
+    const extension = defineExtension({
+      id: 'dense',
+      overlays: Array.from({ length: 6 }, (_, index) => ({ id: String(index), label: String(index), marks })),
+    });
+    const state = readExtensionData([extension], {}).state;
+    const select = createOverlaySelector();
+    const visible = select([extension], new Set(), [first], state);
+    expect(visible.marks.get(first.id)).toHaveLength(65_536);
+    expect(visible.limited).toBe(true);
+    expect(marks).toHaveBeenCalledTimes(5);
+    const atLimit = select([extension], new Set(['dense:4', 'dense:5']), [first], state);
+    expect(atLimit.marks.get(first.id)).toHaveLength(65_536);
+    expect(atLimit.limited).toBe(false);
   });
 });
 

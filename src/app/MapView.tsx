@@ -1,7 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ComponentType } from 'react';
 import { createPortal } from 'react-dom';
 import { placedTiles } from '../core/placement';
+import { blitImage, type RgbaImage } from '../core/rgba-image';
 import type { Tileset } from '../core/tileset';
+import type { MapPreviewDisplay, MapPreviewProps } from '../extension-api/editor-extension';
+import { tileArtwork } from './artwork';
 import { DiagnosticList } from './DiagnosticList';
 import { MAX_SEED, mapSizeLimit, type MapSettings } from './map-settings';
 import { tileOutlines, tileRole } from './tile-outlines';
@@ -14,6 +17,8 @@ interface MapViewProps {
   editor: ArtworkEditor;
   generation: ReturnType<typeof useMapGeneration>;
   settings: MapSettings;
+  preview?: ComponentType<MapPreviewProps>;
+  contextRevision: number;
   controlsTarget?: HTMLElement | null;
   candidateStatus: string;
   onChangeSettings: (settings: MapSettings) => void;
@@ -22,7 +27,7 @@ interface MapViewProps {
   onSelectTile: (tileId: string) => void;
 }
 
-export function MapView({ tileset, editor, generation, settings, controlsTarget, candidateStatus, onChangeSettings, selectedTileId, highlightedTileIds, onSelectTile }: MapViewProps) {
+export function MapView({ tileset, editor, generation, settings, preview: Preview, contextRevision, controlsTarget, candidateStatus, onChangeSettings, selectedTileId, highlightedTileIds, onSelectTile }: MapViewProps) {
   const [showOutlines, setShowOutlines] = useState(true);
   const { shortSide } = tileset.config;
   const { width, height } = settings;
@@ -39,6 +44,22 @@ export function MapView({ tileset, editor, generation, settings, controlsTarget,
       }).filter(({ rect }) => rect.x < width && rect.y < height && rect.x + rect.width > 0 && rect.y + rect.height > 0),
     };
   }, [tileset, result, width, height, shortSide]);
+
+  const artwork = editor.artwork;
+  const source = useMemo(() => {
+    if (!Preview || !surface) return null;
+    let image: RgbaImage | undefined;
+    return {
+      width, height,
+      readPixels() {
+        if (image) return image;
+        const pixels = { width, height, pixels: new Uint8Array(width * height * 4) };
+        for (const { tile, rect } of surface.placements) blitImage(pixels, tileArtwork(artwork, tile), rect.x, rect.y);
+        image = pixels;
+        return image;
+      },
+    };
+  }, [Preview, surface, artwork, width, height]);
 
   const outlines = useMemo(
     () => tileOutlines((surface?.placements ?? []).map(({ tile, rect }) => ({ rect, role: tileRole(tile.id, selectedTileId, highlightedTileIds) })), showOutlines),
@@ -69,18 +90,23 @@ export function MapView({ tileset, editor, generation, settings, controlsTarget,
     </div>
   );
 
+  const viewport = (display?: MapPreviewDisplay) => (
+    <ZoomableCanvas
+      surface={surface}
+      preview={display}
+      editor={editor}
+      label="Generated map artwork"
+      outlines={outlines}
+      tileOutlineControl={{ visible: showOutlines, onChange: setShowOutlines }}
+      idleReadout="Click a tile to inspect its source"
+      onInspect={({ tile }) => onSelectTile(tile.id)}
+    />
+  );
+
   return (
     <div className="map-view">
       {controlsTarget ? createPortal(controls, controlsTarget) : controls}
-      <ZoomableCanvas
-        surface={surface}
-        editor={editor}
-        label="Generated map artwork"
-        outlines={outlines}
-        tileOutlineControl={{ visible: showOutlines, onChange: setShowOutlines }}
-        idleReadout="Click a tile to inspect its source"
-        onInspect={({ tile }) => onSelectTile(tile.id)}
-      />
+      {Preview ? <Preview source={source} contextRevision={contextRevision}>{viewport}</Preview> : viewport()}
       <div className="map-status" role="status">
         {candidateStatus && <span>{candidateStatus}</span>}
         {pending && <span>Generating map…</span>}

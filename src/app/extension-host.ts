@@ -60,15 +60,27 @@ export function validateWithExtensions(extensions: readonly EditorExtension[], t
   });
 }
 
-type MarkTile = (tile: ExtensionTile) => readonly OverlayMark[];
-type MarkResult = { readonly marks: readonly OverlayMark[] } | { readonly diagnostic: Diagnostic };
+type MarkTile = (tile: ExtensionTile, limit: number) => readonly OverlayMark[];
+type MarkResult = { readonly marks: readonly OverlayMark[]; readonly limited: boolean } | { readonly diagnostic: Diagnostic };
+
+const MAX_MARKS_PER_TILE_OVERLAY = 16_384;
+const MAX_COLLECTED_OVERLAY_MARKS = 65_536;
 
 export function createOverlaySelector() {
-  const cache = new WeakMap<MarkTile, WeakMap<ExtensionTile, MarkResult>>();
-  return (extensions: readonly EditorExtension[], hidden: ReadonlySet<string>, tiles: readonly Tile[], state: ExtensionState) => {
+  let cache = new WeakMap<MarkTile, WeakMap<ExtensionTile, MarkResult>>();
+  let cachedMarkCount = 0;
+  let revision = 0;
+  return (extensions: readonly EditorExtension[], hidden: ReadonlySet<string>, tiles: readonly Tile[], state: ExtensionState, nextRevision = 0) => {
+    if (nextRevision !== revision) {
+      revision = nextRevision;
+      cache = new WeakMap();
+      cachedMarkCount = 0;
+    }
     const marks = new Map<string, OverlayMark[]>();
     const diagnostics: Diagnostic[] = [];
-    for (const extension of extensions) {
+    let markCount = 0;
+    let limited = false;
+    extensionLoop: for (const extension of extensions) {
       const instance = state.get(extension.id);
       if (!instance) continue;
       for (const overlay of extension.overlays) {
@@ -79,38 +91,61 @@ export function createOverlaySelector() {
           cached = new WeakMap();
           cache.set(markTile, cached);
         }
-        let failure: Diagnostic | undefined;
+        let failed = false;
         for (const tile of tiles) {
           let result = cached.get(tile);
           if (!result) {
             try {
-              const marks = [...markTile(tile)];
-              if (marks.some(({ colour, rect }) => typeof colour !== 'string'
-                || ![rect.x, rect.y, rect.width, rect.height].every(Number.isFinite)
-                || rect.width <= 0 || rect.height <= 0)) {
-                throw new TypeError('Marks must have a colour and a finite rectangle with positive dimensions.');
+              const supplied = markTile(tile, MAX_MARKS_PER_TILE_OVERLAY + 1);
+              const retained = supplied.slice(0, MAX_MARKS_PER_TILE_OVERLAY);
+              for (const { colour, rect } of retained) {
+                if (typeof colour !== 'string' || !Number.isFinite(rect.x) || !Number.isFinite(rect.y)
+                  || !Number.isFinite(rect.width) || !Number.isFinite(rect.height) || rect.width <= 0 || rect.height <= 0) {
+                  throw new TypeError('Marks must have a colour and a finite rectangle with positive dimensions.');
+                }
               }
-              result = { marks };
+              result = { marks: retained, limited: supplied.length > retained.length };
             } catch (error) {
               result = { diagnostic: extensionFailure(extension, 'overlay "' + overlay.label + '"', 'warning', error) };
             }
+            const added = 'marks' in result ? result.marks.length : 0;
+            // Undo can keep old tile versions alive. Bound their cached mark arrays too.
+            if (cachedMarkCount + added > 2 * MAX_COLLECTED_OVERLAY_MARKS) {
+              cached = new WeakMap();
+              cache = new WeakMap([[markTile, cached]]);
+              cachedMarkCount = 0;
+            }
             cached.set(tile, result);
+            cachedMarkCount += added;
           }
           if ('diagnostic' in result) {
-            failure ??= result.diagnostic;
-          } else if (result.marks.length) {
+            if (!failed) diagnostics.push(result.diagnostic);
+            failed = true;
+            continue;
+          }
+          limited ||= result.limited;
+          const retainedCount = Math.min(result.marks.length, MAX_COLLECTED_OVERLAY_MARKS - markCount);
+          if (retainedCount > 0) {
             let tileMarks = marks.get(tile.id);
             if (!tileMarks) {
               tileMarks = [];
               marks.set(tile.id, tileMarks);
             }
-            for (const mark of result.marks) tileMarks.push(mark);
+            let remaining = retainedCount;
+            for (const mark of result.marks) {
+              if (remaining-- === 0) break;
+              tileMarks.push(mark);
+            }
+            markCount += retainedCount;
+          }
+          if (retainedCount < result.marks.length) {
+            limited = true;
+            break extensionLoop;
           }
         }
-        if (failure) diagnostics.push(failure);
       }
     }
-    return { marks, diagnostics };
+    return { marks, diagnostics, limited };
   };
 }
 

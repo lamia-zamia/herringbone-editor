@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
+import type { PaintColourTarget } from '../extension-api/editor-extension';
 import { extensionKey } from './extension-host';
 import { Icon } from './Icon';
-import { ARTWORK_TOOLS, BUILT_IN_TOOLS, type ArtworkEditor, type PaintColourTarget } from './useArtworkEditor';
+import { ARTWORK_TOOLS, BUILT_IN_TOOLS, type ArtworkEditor } from './useArtworkEditor';
 import { usePopoverDismissal } from './usePopoverDismissal';
 import './artwork-tools.css';
 

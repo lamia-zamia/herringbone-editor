@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { compatibleSlots } from '../core/connectors';
+import type { DiagnosticLocation } from '../core/diagnostic';
+import { rectContains } from '../core/rgba-image';
 import type { SlotIndex, Tileset } from '../core/tileset';
 import { inspectDraft } from '../format-stb/atlas-draft';
 import type { EditorExtension, EditorMenu } from '../extension-api/editor-extension';
@@ -22,10 +24,10 @@ import { useArtworkEditor } from './useArtworkEditor';
 import { useDocumentFiles } from './useDocumentFiles';
 import { useMapGeneration } from './useMapGeneration';
 
-export function App({ extensions, menus, validationRevision }: {
+export function App({ extensions, menus, extensionRevision }: {
   extensions: readonly EditorExtension[];
   menus: readonly EditorMenu[];
-  validationRevision: number;
+  extensionRevision: number;
 }) {
   const [selectedTileId, setSelectedTileId] = useState<string | null>(null);
   const [selectedSlot, setSelectedSlot] = useState<SlotIndex | null>(null);
@@ -36,8 +38,9 @@ export function App({ extensions, menus, validationRevision }: {
   const [workspaceControls, setWorkspaceControls] = useState<HTMLDivElement | null>(null);
   const [seamInspector, setSeamInspector] = useState<HTMLDivElement | null>(null);
   const [authoringDetails, setAuthoringDetails] = useState<HTMLDivElement | null>(null);
+  const [diagnosticFocus, setDiagnosticFocus] = useState<(DiagnosticLocation & { readonly documentId: string }) | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
-  const editor = useArtworkEditor(extensions, validationRevision);
+  const editor = useArtworkEditor(extensions, extensionRevision);
   const { session, artwork, extensionHost, dispatch, strokeActive, store } = editor;
   const draft = session?.current.draft;
   const mapSettings = session?.current.mapSettings;
@@ -84,6 +87,15 @@ export function App({ extensions, menus, validationRevision }: {
     if (creating) files.cancelOpen();
     setCreating(false);
     setWorkspaceView(workspace);
+  };
+
+  const showDiagnosticLocation = (location: DiagnosticLocation) => {
+    const tile = tiles?.find(({ id }) => id === location.tileId);
+    const { x, y } = location;
+    if (!session || !tile || !Number.isInteger(x) || !Number.isInteger(y) || !rectContains({ ...tile.atlasBounds, x: 0, y: 0 }, x, y)) return;
+    changeWorkspace('atlas');
+    selectTile(tile.id);
+    setDiagnosticFocus({ ...location, documentId: session.id });
   };
 
   const toggleDock = (dock: Dock) => setPreferences((previous) => ({
@@ -152,7 +164,16 @@ export function App({ extensions, menus, validationRevision }: {
             </div>
           ) : tileset && base && draft && analysis && mapSettings ? (
             <div className="workspace-body">
-              {workspaceView !== 'authoring' && (workspaceView !== 'seams' || selectedTile) && <div className="workspace-tools"><ArtworkToolbar editor={editor} /></div>}
+              {workspaceView !== 'authoring' && (workspaceView !== 'seams' || selectedTile) && (
+                <div className="workspace-tools">
+                  <ArtworkToolbar editor={editor} />
+                  {extensions.map(({ id, artworkPanel: Panel }) => Panel && (
+                    <Panel key={id} fileName={session?.fileName ?? ''} contextRevision={extensionRevision}
+                      foreground={editor.colour} secondary={editor.secondaryColour}
+                      recentColours={editor.recentColours} setPaintColour={editor.setPaintColour} />
+                  ))}
+                </div>
+              )}
               {workspaceView === 'authoring' ? (
                 <AuthoringView draft={draft} analysis={analysis} editor={editor} selectedTileId={selectedTileId}
                   detailsTarget={docks.right ? authoringDetails : null} controlsTarget={workspaceControls}
@@ -168,6 +189,7 @@ export function App({ extensions, menus, validationRevision }: {
                   editor={editor}
                   selectedTileId={selectedTileId}
                   highlightedTileIds={highlightedTileIds}
+                  focusLocation={diagnosticFocus?.documentId === session?.id ? diagnosticFocus : null}
                   onSelectTile={selectTile}
                 />
               ) : workspaceView === 'map' ? (
@@ -176,6 +198,8 @@ export function App({ extensions, menus, validationRevision }: {
                   tileset={tileset}
                   editor={editor}
                   generation={generation}
+                  preview={extensions.find(({ mapPreview }) => mapPreview)?.mapPreview}
+                  contextRevision={extensionRevision}
                   settings={mapSettings}
                   controlsTarget={workspaceControls}
                   candidateStatus={candidateStatus}
@@ -258,7 +282,7 @@ export function App({ extensions, menus, validationRevision }: {
           {footerDiagnostics.length > 0 && (
             <details open={footerDiagnostics.some(({ severity }) => severity === 'error') || undefined}>
               <summary>{diagnosticTitle}</summary>
-              <DiagnosticList diagnostics={footerDiagnostics} />
+              <DiagnosticList diagnostics={footerDiagnostics} onLocation={showDiagnosticLocation} />
             </details>
           )}
         </footer>

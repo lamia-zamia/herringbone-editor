@@ -1,5 +1,7 @@
+// eslint-disable-next-line no-restricted-imports -- The optional UI panel uses a type-only React contract.
+import type { ComponentType, ReactNode } from 'react';
 import type { Diagnostic } from '../core/diagnostic';
-import type { Rect } from '../core/rgba-image';
+import type { Rect, RgbaImage } from '../core/rgba-image';
 import type { Tile, TilesetConfig } from '../core/tileset';
 
 export type JsonValue = null | boolean | number | string | readonly JsonValue[] | { readonly [key: string]: JsonValue };
@@ -35,14 +37,50 @@ export interface ToolTarget {
   readonly y: number;
 }
 
+export interface PixelInspectionTarget extends ToolTarget {
+  readonly rgba: number;
+}
+
+export interface PixelInspectionField {
+  readonly label: string;
+  readonly value: string;
+}
+
+export type PaintColourTarget = 'foreground' | 'secondary';
+
+export interface ArtworkPanelProps {
+  readonly fileName: string;
+  readonly contextRevision: number;
+  readonly foreground: number;
+  readonly secondary: number;
+  readonly recentColours: readonly number[];
+  readonly setPaintColour: (target: PaintColourTarget, rgba: number) => void;
+}
+
+export interface MapPreviewDisplay {
+  readonly image?: RgbaImage;
+  readonly inspectPixel?: (point: { readonly x: number; readonly y: number }) => readonly PixelInspectionField[];
+}
+
+export interface MapPreviewProps {
+  readonly source: { readonly width: number; readonly height: number; readonly readPixels: () => RgbaImage } | null;
+  readonly contextRevision: number;
+  readonly children: (display?: MapPreviewDisplay) => ReactNode;
+}
+
 interface ExtensionPart {
   readonly id: string;
   readonly label: string;
 }
 
+interface OverlayPart extends ExtensionPart {
+  readonly initiallyVisible?: boolean;
+}
+
 export interface OverlayMark {
   readonly rect: Rect;
   readonly colour: string;
+  readonly fill?: boolean;
 }
 
 export interface ExtensionTileset {
@@ -55,8 +93,11 @@ interface ExtensionCallbacks<State> {
   readonly tools?: readonly (ExtensionPart & {
     readonly click: (target: ToolTarget, state: State) => State | undefined;
   })[];
-  readonly overlays?: readonly (ExtensionPart & {
-    readonly marks: (tile: ExtensionTile, state: State) => readonly OverlayMark[];
+  readonly artworkPanel?: ComponentType<ArtworkPanelProps>;
+  readonly mapPreview?: ComponentType<MapPreviewProps>;
+  readonly inspectPixel?: (target: PixelInspectionTarget, state: State) => readonly PixelInspectionField[];
+  readonly overlays?: readonly (OverlayPart & {
+    readonly marks: (tile: ExtensionTile, state: State, limit: number) => readonly OverlayMark[];
   })[];
   readonly validate?: (tileset: ExtensionTileset, state: State) => readonly Diagnostic[];
 }
@@ -67,7 +108,8 @@ type StatelessDefinition = ExtensionCallbacks<undefined> & { readonly projectSta
 export interface ExtensionInstance {
   readonly stateBytes: number;
   readonly tools: ReadonlyMap<string, (target: ToolTarget) => ExtensionInstance | undefined>;
-  readonly overlays: ReadonlyMap<string, (tile: ExtensionTile) => readonly OverlayMark[]>;
+  readonly overlays: ReadonlyMap<string, (tile: ExtensionTile, limit: number) => readonly OverlayMark[]>;
+  readonly inspectPixel?: (target: PixelInspectionTarget) => readonly PixelInspectionField[];
   readonly validate?: (tileset: ExtensionTileset) => readonly Diagnostic[];
   readonly write?: () => JsonValue;
 }
@@ -75,7 +117,9 @@ export interface ExtensionInstance {
 export interface EditorExtension {
   readonly id: string;
   readonly tools: readonly ExtensionPart[];
-  readonly overlays: readonly ExtensionPart[];
+  readonly overlays: readonly OverlayPart[];
+  readonly artworkPanel?: ComponentType<ArtworkPanelProps>;
+  readonly mapPreview?: ComponentType<MapPreviewProps>;
   readonly initialize: () => ExtensionInstance;
   readonly projectState?: {
     readonly version: number;
@@ -108,7 +152,7 @@ export function checkMenus(menus: readonly EditorMenu[]): void {
 }
 
 function register<State>(definition: ExtensionCallbacks<State>, initial: State, codec?: ProjectStateCodec<State>): EditorExtension {
-  const { id, tools = [], overlays = [], validate } = definition;
+  const { id, tools = [], overlays = [], artworkPanel, mapPreview, inspectPixel, validate } = definition;
   checkPartIds([{ id }], 'extension');
   checkPartIds(tools, 'tool in extension ' + id);
   checkPartIds(overlays, 'overlay in extension ' + id);
@@ -131,7 +175,8 @@ function register<State>(definition: ExtensionCallbacks<State>, initial: State, 
         const next = click(target, state);
         return codec && next !== undefined && !Object.is(next, state) ? bind(next) : undefined;
       }])),
-      overlays: new Map(overlays.map(({ id, marks }) => [id, (tile) => marks(tile, state)])),
+      overlays: new Map(overlays.map(({ id, marks }) => [id, (tile, limit) => marks(tile, state, limit)])),
+      inspectPixel: inspectPixel && ((target) => inspectPixel(target, state)),
       validate: validate && ((tileset) => validate(tileset, state)),
       write: codec && (() => codec.write(state)),
     };
@@ -140,7 +185,9 @@ function register<State>(definition: ExtensionCallbacks<State>, initial: State, 
   return {
     id,
     tools: tools.map(({ id, label }) => ({ id, label })),
-    overlays: overlays.map(({ id, label }) => ({ id, label })),
+    overlays: overlays.map(({ id, label, initiallyVisible }) => ({ id, label, initiallyVisible })),
+    artworkPanel,
+    mapPreview,
     initialize: () => bind(initial),
     projectState: codec && { version: codec.version, read: (data, version) => bind(codec.read(data, version)) },
   };

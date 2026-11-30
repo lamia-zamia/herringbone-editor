@@ -274,7 +274,8 @@ input[type='number'], input[type='text'], select {
 
 .workspace { grid-column: 2; background: var(--stage); }
 .workspace-body { flex: 1; }
-.workspace-tools { position: absolute; z-index: 4; top: 10px; left: 9px; }
+.workspace-tools { position: absolute; z-index: 4; top: 10px; left: 9px; display: flex; align-items: flex-start; gap: 6px; pointer-events: none; }
+.workspace-tools > * { pointer-events: auto; }
 .dock-title { margin: 0 0 9px; display: flex; align-items: center; justify-content: space-between; gap: 4px; }
 .dock-title .muted { font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
 .tile-filters { display: flex; gap: 3px; margin-bottom: 8px; }

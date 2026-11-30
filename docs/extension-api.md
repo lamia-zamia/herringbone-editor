@@ -19,7 +19,7 @@ Pass an optional second argument to add menus between View and Help. Each menu n
 
 The editor closes the menu and restores focus to its trigger before calling `run`. Callbacks return `void` or `Promise<void>`. If the most recently started custom menu action throws or rejects, the editor shows the menu name, action label and error in the footer. Starting another custom menu action clears the previous message and suppresses later errors from earlier actions. These commands can open application dialogs. Document edits use the undoable extension tool contract below.
 
-`mountEditor` returns `{ refreshValidation }`. After publishing a new snapshot of external data used by validators, call `refreshValidation()` to schedule new diagnostics for the open document. The refresh preserves the current project, undo history, and editor view.
+`mountEditor` returns `{ refreshExtensionContext }`. After publishing a new snapshot of external data, call `refreshExtensionContext()` to refresh the artwork panels, inspection, overlays and diagnostics for the open document. The refresh preserves the current project, undo history and editor view.
 
 ## Downstream setup
 
@@ -81,14 +81,29 @@ export const example = defineExtension<readonly string[]>({
 | `id` | Namespaces project data and tool and overlay keys. IDs use letters, digits, hyphens or underscores. Use unique tool IDs and unique overlay IDs within each extension. Prefix diagnostic codes with the extension ID. |
 | `projectState` | `version`, `initial`, `read(data, version)`, `write(state)`, `estimateBytes(state)`. State starts as `initial` for a new tileset or PNG, and is `undefined` for an extension without `projectState`. |
 | `tools` | One toolbar button each. A primary click on an artwork canvas tile in Atlas, Map or Seams calls `click({ tile, x, y }, state)` with tile pixel coordinates. A returned state becomes one undo step in the shared paint and authoring history. `undefined` changes nothing. |
-| `overlays` | `marks(tile, state)` returns rectangles in tile pixels. The Atlas, Map, Seams and Authoring artwork canvases draw them as 2-pixel outlines under the tile outlines. Each overlay gets a toolbar checkbox, on by default. |
-| `validate(tileset, state)` | Diagnostics appear in the footer. Any `error` disables Export PNG. Saving a project still works. |
+| `artworkPanel` | A React component mounted beside the artwork toolbar when the workspace supports painting. Its props include the open `fileName`, `contextRevision`, packed `foreground`, `secondary` and `recentColours` values and the `setPaintColour(target, rgba)` action. |
+| `mapPreview` | A React component for alternate generated-map displays. See **Map preview** below. |
+| `inspectPixel(target, state)` | Returns fields with a text `label` and `value`. The first field's value appears beside the numeric RGBA in the canvas footer on hover. Inspect or sample a pixel to read all its fields in **Pixel details**. |
+| `overlays` | `marks(tile, state, limit)` returns rectangles in tile pixels. The Atlas, Map, Seams and Authoring artwork canvases draw them beneath the tile outlines as 2-pixel outlines or solid rectangles with `fill: true`. Translucent CSS colours work for either. An overlay's toolbar checkbox starts on unless `initiallyVisible` is `false`. |
+| `validate(tileset, state)` | Diagnostics appear in the footer. An optional `location: { tileId, x, y }` adds a button that selects the tile and centers the atlas on the tile-local pixel. Any `error` disables Export PNG. Saving a project still works. |
 
 Every tile an extension receives carries its current edited pixels in `tile.pixels`. Treat the tiles, pixel buffers and state as read-only. Return a new state from `click` to record an undoable change. Returning the existing state object leaves the document unchanged.
 
+The inspection `target` provides `tile`, tile-local `x` and `y`, and the exact packed `rgba`. All packed colours are unsigned `0xRRGGBBAA` integers. Call `setPaintColour('foreground', rgba)` or `setPaintColour('secondary', rgba)` from the panel to change the corresponding artwork swatch. The normal tools apply paint through the shared undo history and populate the recent colours when the colour is used. Display overlays stay outside the pixel buffers and PNG export.
+
 Return a nonnegative safe integer from `estimateBytes`. Include backing buffers and collection entries. Count the full backing buffer of any view that keeps the buffer alive. The editor measures each state once and charges both states when an edit replaces one, so shared data may be counted more than once. Use a cheap estimate independent of the saved representation. The editor rejects an extension edit that exceeds the history budget so each accepted tool action has an undo step.
 
-Overlays and validators run synchronously on the main thread. The host reuses overlay results while the tile and extension state are unchanged, so overlays should depend only on their arguments. Whole-tileset validators rerun on `refreshValidation()` and when the configuration, visible artwork or extension state changes. Invalidate any extension-owned diagnostic cache when publishing a new external snapshot.
+Overlays, validators and pixel inspection run synchronously on the main thread. Keep inspection callbacks inexpensive because they run on pointer movement. The host reuses overlay results while the tile, extension state and context revision are unchanged. Whole-tileset validators rerun on `refreshExtensionContext()` and when the configuration, visible artwork or extension state changes. Invalidate any extension-owned cache when publishing a new external snapshot.
+
+The editor retains up to 16,384 rectangles per overlay on a source tile and up to 65,536 across the tileset. Each canvas draws up to 16,384 extension rectangles, counting repeat placements. A canvas notice reports omitted marks. The callback receives a generation cap of 16,385 marks. Stop allocating at that cap. The extra mark lets the host detect truncation without requiring a full scan. Merge adjacent rectangles where possible.
+
+## Map preview
+
+The first registered extension with a `mapPreview` component supplies optional controls and a presentation of the current generated map. The component mounts for an open Map workspace. Its props include `contextRevision`, a nullable `source` and the viewport render function `children(display?)`. Render that function once in a stable position so the viewport retains pan and zoom.
+
+Call `children()` for raw artwork. For a derived display, pass `{ image, inspectPixel? }`. The image must be an RGBA buffer with the source dimensions. Its coordinates match the source; it is display-only and the viewport disables painting and tile artwork overlays while showing it. The optional inspector receives map-local integer coordinates and returns text fields for that display. Tile selection and connector outlines remain available.
+
+The source changes when the accepted placements, dimensions or artwork change. It is null during generation or when the map is unavailable. Check dimensions before calling `source.readPixels()`, which lazily composes an exact RGBA buffer from current artwork and caches it for that source. Treat the returned samples as read-only. Use source identity and context revision to scope asynchronous work, cancel it on replacement or unmount, and ignore results that no longer match the active display. Changing displays has no effect on the tiler or project data.
 
 ## Project data
 
@@ -106,6 +121,7 @@ Tile IDs are project-local. An imported PNG starts with IDs in atlas slot order.
 |---|---|
 | `validate` throws | `extension.failed` error, which blocks export |
 | `marks` throws or returns invalid geometry | `extension.failed` warning. That overlay draws no marks on the affected tile. |
+| `inspectPixel` throws | The pixel details show a warning for that extension. |
 | `click` throws | `extension.failed` warning and no changes |
 | `estimateBytes` throws or returns an invalid size | The editor rejects that tool result or stops opening that project. |
 | `read` throws | the project does not open |
