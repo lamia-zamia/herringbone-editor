@@ -1,5 +1,5 @@
 import type { Tileset } from '../core/tileset';
-import type { ArtworkSurface } from './ArtworkCanvas';
+import type { ArtworkSurface } from './artwork';
 
 export function atlasArtworkSurface(tileset: Tileset, base: Tileset): ArtworkSurface {
   const atlas = tileset.sourceAtlas;

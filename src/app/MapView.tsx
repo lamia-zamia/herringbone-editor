@@ -1,17 +1,18 @@
-import { useMemo, useState, type ComponentType } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { placedTiles } from '../core/placement';
-import { blitImage, type Rect, type RgbaImage } from '../core/rgba-image';
+import type { Rect } from '../core/rgba-image';
 import type { Tileset } from '../core/tileset';
-import type { MapPreviewDisplay, MapPreviewProps, MapPreviewSource } from '../extension-api/editor-extension';
-import { tileArtwork, type Artwork } from './artwork';
-import type { ArtworkSurface } from './ArtworkCanvas';
+import type { EditorExtension, MapPreviewDisplay } from '../extension-api/editor-extension';
+import type { ArtworkSurface } from './artwork';
 import { atlasArtworkSurface } from './atlas-artwork-surface';
 import { DiagnosticList } from './DiagnosticList';
+import { previewSource } from './map-preview-source';
 import { MAX_SEED, mapSizeLimit, type MapSettings } from './map-settings';
 import { tileOutlines, tileRole } from './tile-outlines';
 import type { ArtworkEditor } from './useArtworkEditor';
 import type { useMapGeneration } from './useMapGeneration';
+import { readCamera, writeCamera, type Camera, type WorkingSession } from './working-session';
 import { ZoomableCanvas } from './ZoomableCanvas';
 
 interface MapViewProps {
@@ -21,7 +22,10 @@ interface MapViewProps {
   editor: ArtworkEditor;
   generation: ReturnType<typeof useMapGeneration>;
   settings: MapSettings;
-  preview?: ComponentType<MapPreviewProps>;
+  previewExtension?: EditorExtension;
+  workingSession: WorkingSession;
+  showOutlines: boolean;
+  onShowOutlines: (show: boolean) => void;
   contextRevision: number;
   controlsTarget?: HTMLElement | null;
   candidateStatus: string;
@@ -31,9 +35,16 @@ interface MapViewProps {
   onSelectTile: (tileId: string) => void;
 }
 
-export function MapView({ tileset, base, fileName, editor, generation, settings, preview: Preview, contextRevision, controlsTarget, candidateStatus, onChangeSettings, selectedTileId, highlightedTileIds, onSelectTile }: MapViewProps) {
-  const [showOutlines, setShowOutlines] = useState(true);
-  const [visibleRegion, setVisibleRegion] = useState<Rect | null>(null);
+export function MapView({ tileset, base, fileName, editor, generation, settings, previewExtension, workingSession,
+  showOutlines, onShowOutlines, contextRevision, controlsTarget, candidateStatus, onChangeSettings, selectedTileId, highlightedTileIds, onSelectTile }: MapViewProps) {
+  const Preview = previewExtension?.mapPreview;
+  const [initialCamera] = useState(() => readCamera(workingSession.read(), 'mapCamera'));
+  const updateCamera = useCallback((camera: Camera | null) => writeCamera(workingSession, 'mapCamera', camera), [workingSession]);
+  const [viewportState, setViewportState] = useState<{ region: Rect; zoom: number }>();
+  const updateViewport = useCallback((region: Rect, zoom: number) => setViewportState({ region, zoom }), []);
+  const brush = useRef<{ x: number; y: number } | undefined>(undefined);
+  const updateBrush = useCallback((point: { x: number; y: number }) => { brush.current = point; }, []);
+  const readBrushPoint = useCallback(() => brush.current, []);
   const { shortSide } = tileset.config;
   const { width, height } = settings;
   const sizeLimit = mapSizeLimit(shortSide);
@@ -97,10 +108,13 @@ export function MapView({ tileset, base, fileName, editor, generation, settings,
         editor={editor}
         label="Generated map artwork"
         outlines={display?.readOnly ? [] : atlasLayout ? outlines.atlas : outlines.map}
-        tileOutlineControl={display?.readOnly ? undefined : { visible: showOutlines, onChange: setShowOutlines }}
+        tileOutlineControl={display?.readOnly ? undefined : { visible: showOutlines, onChange: onShowOutlines }}
+        initialCamera={initialCamera}
+        onCameraChange={updateCamera}
         idleReadout={display?.readOnly ? 'External preview' : 'Click a tile to inspect its source'}
         onInspect={({ tile }) => onSelectTile(tile.id)}
-        onVisibleRegion={Preview ? setVisibleRegion : undefined}
+        onVisibleRegion={Preview ? updateViewport : undefined}
+        onPreviewPoint={Preview ? updateBrush : undefined}
         readOnly={display?.readOnly}
       />
       {!atlasLayout && <div className="map-status" role="status">
@@ -117,28 +131,10 @@ export function MapView({ tileset, base, fileName, editor, generation, settings,
 
   return (
     <div className="map-view">
-      {Preview ? <Preview source={source} atlasSource={atlasSource} fileName={fileName} visibleRegion={visibleRegion}
+      {Preview && previewExtension ? <Preview source={source} atlasSource={atlasSource} fileName={fileName} visibleRegion={viewportState?.region ?? null}
+        zoom={viewportState?.zoom ?? 1} strokeActive={editor.strokeActive} readBrushPoint={readBrushPoint}
+        settings={workingSession.extension(previewExtension.id)}
         contextRevision={contextRevision}>{viewport}</Preview> : viewport()}
     </div>
   );
-}
-
-function previewSource(surface: ArtworkSurface, artwork: Artwork): MapPreviewSource {
-  const { width, height, background, clearedAreas, placements } = surface;
-  let image: RgbaImage | undefined;
-  return {
-    width, height,
-    readPixels() {
-      if (image) return image;
-      const pixels = background?.pixels.slice() ?? new Uint8Array(width * height * 4);
-      for (const rect of clearedAreas ?? []) {
-        for (let y = rect.y; y < rect.y + rect.height; y++) {
-          pixels.fill(0, (y * width + rect.x) * 4, (y * width + rect.x + rect.width) * 4);
-        }
-      }
-      image = { width, height, pixels };
-      for (const { tile, rect } of placements) blitImage(image, tileArtwork(artwork, tile), rect.x, rect.y);
-      return image;
-    },
-  };
 }

@@ -1,24 +1,10 @@
 import { useLayoutEffect, useMemo, useRef, type PointerEvent } from 'react';
 import { blitImage, rectContains, type Rect, type RgbaImage } from '../core/rgba-image';
-import type { Tile } from '../core/tileset';
 import type { MapPreviewLayer, OverlayMark } from '../extension-api/editor-extension';
-import { pixelOffset, readColour, tileArtwork, type Artwork, type PixelPoint } from './artwork';
+import { pixelOffset, readColour, tileArtwork, type Artwork, type ArtworkPlacement, type ArtworkSurface, type PixelPoint } from './artwork';
 import { context2d, displayImageData } from './paint-image';
 import { PreviewLayerCanvas } from './PreviewLayerCanvas';
 import type { ArtworkEditor } from './useArtworkEditor';
-
-export interface ArtworkPlacement {
-  readonly tile: Tile;
-  readonly rect: Rect;
-}
-
-export interface ArtworkSurface {
-  readonly width: number;
-  readonly height: number;
-  readonly background?: RgbaImage;
-  readonly clearedAreas?: readonly Rect[];
-  readonly placements: readonly ArtworkPlacement[];
-}
 
 export interface Outline {
   readonly rect: Rect;

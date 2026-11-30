@@ -1,15 +1,14 @@
 import type { RecoveryEntry } from './project-recovery-queue';
+import { recoveryIndexKey as indexKey, recoveryPreference, recoveryScope } from './working-session';
 
 export type { RecoveryEntry } from './project-recovery-queue';
+export { preferRecovery, recoveryScope } from './working-session';
 
 const DATABASE_NAME = 'herringbone-wang-editor';
 const STORE_NAME = 'recovery';
-// GitHub Pages project sites of one owner share an origin.
-export const recoveryScope = location.pathname.replace(/\/(?:index\.html)?$/, '') + '/';
 const MAX_CLEAN_PROJECTS = 5;
 const STORAGE_RETRY_MS = 500;
 
-const indexKey = (scope: string) => 'recent-projects:' + scope;
 const projectKey = (scope: string, id: string) => 'project:' + scope + id;
 const recoveryLock = (scope: string, id: string) => 'herringbone-recovery:' + projectKey(scope, id);
 
@@ -36,14 +35,6 @@ function recoveryDatabase(): Promise<IDBDatabase> {
   return openingDatabase;
 }
 
-export function preferRecovery(id: string): void {
-  try {
-    sessionStorage.setItem(indexKey(recoveryScope), id);
-  } catch {
-    // The site-wide recent list still works when session storage is blocked.
-  }
-}
-
 function isEntry(value: unknown): value is RecoveryEntry {
   return typeof value === 'object' && value !== null && 'id' in value && typeof value.id === 'string'
     && 'fileName' in value && typeof value.fileName === 'string' && 'dirty' in value && typeof value.dirty === 'boolean';
@@ -67,14 +58,6 @@ function recoveryIndex(
       store.transaction.abort();
     }
   };
-}
-
-function recoveryPreference(): string | null {
-  try {
-    return sessionStorage.getItem(indexKey(recoveryScope));
-  } catch {
-    return null;
-  }
 }
 
 function preferredRecovery(entries: readonly RecoveryEntry[]): RecoveryEntry | undefined {

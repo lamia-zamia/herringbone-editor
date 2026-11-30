@@ -57,7 +57,6 @@ export type DocumentAction =
   | { readonly type: 'remove-tile'; readonly id: string }
   | { readonly type: 'config'; readonly config: TilesetConfig }
   | { readonly type: 'guides'; readonly guides: boolean }
-  | { readonly type: 'map-settings'; readonly settings: MapSettings }
   | { readonly type: 'extension-state'; readonly extensionId: string; readonly state: ExtensionInstance }
   | { readonly type: 'finish' | 'checkpoint' | 'undo' | 'redo' | 'rebuild' };
 
@@ -188,7 +187,7 @@ export function documentReducer(state: DocumentState, action: DocumentAction, bu
   const { session } = state;
   if (!session) return state;
   const { current } = session;
-  const { draft, artwork, mapSettings, extensionState } = current;
+  const { draft, artwork, extensionState } = current;
 
   switch (action.type) {
     case 'saved':
@@ -239,11 +238,6 @@ export function documentReducer(state: DocumentState, action: DocumentAction, bu
     case 'guides':
       return draft.guides === action.guides ? state
         : changeDocument(state, session, { draft: { ...draft, guides: action.guides } }, budget);
-    case 'map-settings': {
-      const { settings } = action;
-      return mapSettings.seed === settings.seed && mapSettings.width === settings.width && mapSettings.height === settings.height ? state
-        : changeDocument(state, session, { mapSettings: settings }, budget);
-    }
     case 'extension-state':
       return changeDocument(state, session, { extensionState: new Map(extensionState).set(action.extensionId, action.state) }, budget);
     case 'rebuild': {

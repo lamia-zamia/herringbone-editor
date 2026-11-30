@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { compatibleSlots } from '../core/connectors';
 import type { DiagnosticLocation } from '../core/diagnostic';
 import { rectContains } from '../core/rgba-image';
-import type { SlotIndex, Tileset } from '../core/tileset';
+import { SLOT_INDICES, type SlotIndex, type Tileset } from '../core/tileset';
 import { inspectDraft } from '../format-stb/atlas-draft';
 import type { EditorExtension, EditorMenu } from '../extension-api/editor-extension';
 import { ArtworkToolbar } from './ArtworkToolbar';
@@ -12,7 +12,7 @@ import { AuthoringView } from './AuthoringView';
 import { DiagnosticList } from './DiagnosticList';
 import { isDirty } from './document-state';
 import { EditorChrome } from './EditorChrome';
-import { readEditorPreferences, WORKSPACE_DETAILS, writeEditorPreferences, type Dock, type WorkspaceView } from './editor-preferences';
+import { readEditorPreferences, WORKSPACES, WORKSPACE_DETAILS, writeEditorPreferences, type Dock, type WorkspaceView } from './editor-preferences';
 import { Icon } from './Icon';
 import { MapView } from './MapView';
 import { NeighbourView } from './NeighbourView';
@@ -23,6 +23,7 @@ import { TilesetConfigForm } from './TilesetConfigForm';
 import { useArtworkEditor } from './useArtworkEditor';
 import { useDocumentFiles } from './useDocumentFiles';
 import { useMapGeneration } from './useMapGeneration';
+import { readMapSettings, type WorkingSession } from './working-session';
 
 export function App({ extensions, menus, extensionRevision }: {
   extensions: readonly EditorExtension[];
@@ -32,6 +33,8 @@ export function App({ extensions, menus, extensionRevision }: {
   const [selectedTileId, setSelectedTileId] = useState<string | null>(null);
   const [selectedSlot, setSelectedSlot] = useState<SlotIndex | null>(null);
   const [workspaceView, setWorkspaceView] = useState<WorkspaceView>('atlas');
+  const [workingSession, setWorkingSession] = useState<WorkingSession>();
+  const [workingMap, setWorkingMap] = useState<ReturnType<typeof readMapSettings>>();
   const [creating, setCreating] = useState(false);
   const [menuError, setMenuError] = useState<string | null>(null);
   const [preferences, setPreferences] = useState(readEditorPreferences);
@@ -43,7 +46,7 @@ export function App({ extensions, menus, extensionRevision }: {
   const editor = useArtworkEditor(extensions, extensionRevision);
   const { session, artwork, extensionHost, dispatch, strokeActive, store } = editor;
   const draft = session?.current.draft;
-  const mapSettings = session?.current.mapSettings;
+  const mapSettings = workingMap ?? session?.current.mapSettings;
   const base = draft?.base;
   const config = draft?.config;
   const tiles = draft?.tiles;
@@ -64,13 +67,19 @@ export function App({ extensions, menus, extensionRevision }: {
       + ' tiles. Incomplete connector combinations can stop generation.';
 
   const selectTile = (id: string | null) => {
+    workingSession?.write({ tile: id, slot: null });
     setSelectedTileId(id);
     setSelectedSlot(null);
   };
 
-  const files = useDocumentFiles(extensions, store, session, strokeActive, (project) => {
-    setWorkspaceView('atlas');
-    selectTile(project.draft.tiles[0]?.id ?? null);
+  const files = useDocumentFiles(extensions, store, session, strokeActive, (project, working) => {
+    const fields = working.read();
+    setWorkingSession(working);
+    setWorkingMap(readMapSettings(fields, project.mapSettings, project.draft.config.shortSide));
+    setWorkspaceView(WORKSPACES.find((workspace) => workspace === fields.workspace) ?? 'atlas');
+    const tile = fields.tile === null ? null : project.draft.tiles.find(({ id }) => id === fields.tile) ?? project.draft.tiles[0];
+    setSelectedTileId(tile?.id ?? null);
+    setSelectedSlot(tile?.id === fields.tile ? SLOT_INDICES.find((slot) => slot === fields.slot) ?? null : null);
     setCreating(false);
   });
   const { recoveries, recoveryError, fileError } = files;
@@ -87,6 +96,7 @@ export function App({ extensions, menus, extensionRevision }: {
     if (creating) files.cancelOpen();
     setCreating(false);
     setWorkspaceView(workspace);
+    workingSession?.write({ workspace });
   };
 
   const showDiagnosticLocation = (location: DiagnosticLocation) => {
@@ -104,6 +114,10 @@ export function App({ extensions, menus, extensionRevision }: {
       ...previous.docks,
       [workspaceView]: { ...previous.docks[workspaceView], [dock]: !previous.docks[workspaceView][dock] },
     },
+  }));
+
+  const changeOutlines = (workspace: 'atlas' | 'map', value: boolean) => setPreferences((previous) => ({
+    ...previous, outlines: { ...previous.outlines, [workspace]: value },
   }));
 
   const dropFile = (event: DragEvent) => {
@@ -162,13 +176,14 @@ export function App({ extensions, menus, extensionRevision }: {
               <h2>New tileset</h2>
               <TilesetConfigForm onSubmit={(config, guides) => void files.create(config, guides)} onCancel={() => { setCreating(false); files.cancelOpen(); }} />
             </div>
-          ) : tileset && base && draft && analysis && mapSettings ? (
+          ) : tileset && base && draft && analysis && mapSettings && workingSession ? (
             <div className="workspace-body">
               {workspaceView !== 'authoring' && (workspaceView !== 'seams' || selectedTile) && (
                 <div className="workspace-tools">
                   <ArtworkToolbar editor={editor} />
                   {extensions.map(({ id, artworkPanel: Panel }) => Panel && (
-                    <Panel key={id} fileName={session?.fileName ?? ''} contextRevision={extensionRevision}
+                    <Panel key={id + workingSession.documentId} fileName={session?.fileName ?? ''} contextRevision={extensionRevision}
+                      settings={workingSession.extension(id)}
                       foreground={editor.colour} secondary={editor.secondaryColour}
                       recentColours={editor.recentColours} setPaintColour={editor.setPaintColour} />
                   ))}
@@ -186,6 +201,9 @@ export function App({ extensions, menus, extensionRevision }: {
                   key={session?.id}
                   tileset={tileset}
                   base={base}
+                  workingSession={workingSession}
+                  showOutlines={preferences.outlines.atlas}
+                  onShowOutlines={(value) => changeOutlines('atlas', value)}
                   editor={editor}
                   selectedTileId={selectedTileId}
                   highlightedTileIds={highlightedTileIds}
@@ -198,14 +216,20 @@ export function App({ extensions, menus, extensionRevision }: {
                   tileset={tileset}
                   editor={editor}
                   base={base}
+                  workingSession={workingSession}
+                  showOutlines={preferences.outlines.map}
+                  onShowOutlines={(value) => changeOutlines('map', value)}
                   fileName={session?.fileName ?? ''}
                   generation={generation}
-                  preview={extensions.find(({ mapPreview }) => mapPreview)?.mapPreview}
+                  previewExtension={extensions.find(({ mapPreview }) => mapPreview)}
                   contextRevision={extensionRevision}
                   settings={mapSettings}
                   controlsTarget={workspaceControls}
                   candidateStatus={candidateStatus}
-                  onChangeSettings={(settings) => dispatch({ type: 'map-settings', settings })}
+                  onChangeSettings={(settings) => {
+                    setWorkingMap(settings);
+                    workingSession.write({ map: { ...settings } });
+                  }}
                   selectedTileId={selectedTileId}
                   highlightedTileIds={highlightedTileIds}
                   onSelectTile={selectTile}
@@ -252,7 +276,8 @@ export function App({ extensions, menus, extensionRevision }: {
           {workspaceView === 'seams' ? <div ref={setSeamInspector} /> : <>
             <h2 className="dock-title">{workspaceView === 'authoring' ? 'Connectors' : 'Inspector'}</h2>
             {tileset && selectedTile && draft && analysis && <>
-              <TileInspector config={tileset.config} compatibleTileCount={highlightedTileIds.size} tile={selectedTile} selectedSlot={selectedSlot} onSelectSlot={setSelectedSlot}
+              <TileInspector config={tileset.config} compatibleTileCount={highlightedTileIds.size} tile={selectedTile} selectedSlot={selectedSlot}
+                onSelectSlot={(slot) => { setSelectedSlot(slot); workingSession?.write({ slot }); }}
                 onChangeTile={(tile) => dispatch({ type: 'update-tile', tile })} editor={editor} editable={workspaceView === 'authoring'} />
               {workspaceView === 'atlas' && (
                 <button className="inspector-authoring" type="button" onClick={() => changeWorkspace('authoring')}>Edit connectors</button>

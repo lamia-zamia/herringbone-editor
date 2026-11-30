@@ -96,10 +96,10 @@ describe('document history', () => {
     const store = createDocumentStore();
     const opened = sessionFor();
     store.dispatch({ type: 'open', session: opened });
-    const edited = store.dispatch({ type: 'map-settings', settings: { seed: 31, width: 13, height: 16 } }).session;
+    const edited = store.dispatch({ type: 'config', config: { ...base.config, variantsX: 2 } }).session;
     if (!edited) throw new Error('The fixture must be open.');
     store.dispatch({ type: 'saved', id: edited.id, revision: edited.current.revision });
-    expect(store.dispatch({ type: 'undo' }).session?.current.mapSettings).toEqual(opened.current.mapSettings);
+    expect(store.dispatch({ type: 'undo' }).session?.current.draft.config).toEqual(opened.current.draft.config);
     const redone = store.dispatch({ type: 'redo' }).session;
     expect(redone && isDirty(redone)).toBe(false);
     store.dispatch({ type: 'undo' });
@@ -256,7 +256,7 @@ describe('document history', () => {
       random = (Math.imul(random, 1664525) + 1013904223) >>> 0;
       const choice = (random >>> 24) % 3;
       if (choice === 0) {
-        store.dispatch({ type: 'map-settings', settings: { ...original.current.mapSettings, seed: step + 2 } });
+        store.dispatch({ type: 'guides', guides: !(store.getState().session?.current.draft.guides) });
         revisions.splice(++position, revisions.length, ++largest);
       } else if (choice === 1) {
         store.dispatch({ type: 'undo' });

@@ -37,7 +37,13 @@ const readRecovery = (page: Page) => page.evaluate(() => new Promise<unknown>((r
   request.onsuccess = () => {
     const database = request.result;
     if (!database.objectStoreNames.contains('recovery')) return resolve(undefined);
-    const id = sessionStorage.getItem('recent-projects:/herringbone-editor/');
+    const storage = sessionStorage.getItem('recent-projects:/herringbone-editor/');
+    const { preferred: id } = JSON.parse(storage ?? '{}') as { preferred?: string };
+    if (!id) {
+      database.close();
+      resolve(undefined);
+      return;
+    }
     const read = database.transaction('recovery').objectStore('recovery').get('project:/herringbone-editor/' + id);
     read.onsuccess = () => resolve(read.result);
     database.close();

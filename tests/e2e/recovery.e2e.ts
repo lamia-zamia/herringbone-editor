@@ -5,7 +5,10 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 const atlasFile = fileURLToPath(new URL('../fixtures/atlas/corner-full.png', import.meta.url));
 
 const recoveryList = (page: Page) => page.getByRole('list', { name: 'Recovery snapshots' });
-const preferredRecoveryId = (page: Page) => page.evaluate(() => sessionStorage.getItem('recent-projects:/herringbone-editor/'));
+const preferredRecoveryId = (page: Page) => page.evaluate(() => {
+  const stored = sessionStorage.getItem('recent-projects:/herringbone-editor/');
+  return stored ? (JSON.parse(stored) as { preferred?: string }).preferred ?? null : null;
+});
 
 async function discard(page: Page, button: Locator, confirm: boolean): Promise<void> {
   const dialog = page.waitForEvent('dialog').then((prompt) => confirm ? prompt.accept() : prompt.dismiss());
@@ -43,6 +46,75 @@ async function createUnsavedSnapshot(page: Page): Promise<string> {
   await canvas.click({ position });
   return originalId;
 }
+
+test('restores tab-local map settings and camera without creating artwork history', async ({ page, context }) => {
+  const map = (tab: Page) => tab.getByRole('navigation', { name: 'Workspace' }).getByRole('button', { name: 'Map', exact: true });
+  const atlas = page.getByRole('navigation', { name: 'Workspace' }).getByRole('button', { name: 'Atlas', exact: true });
+  const seed = (tab: Page) => tab.getByRole('spinbutton', { name: 'Seed', exact: true });
+  const generated = page.getByRole('img', { name: 'Generated map artwork' });
+  const zoom = () => generated.evaluate((canvas: HTMLCanvasElement) => canvas.getBoundingClientRect().width / canvas.width);
+  const cameraOffset = () => generated.evaluate((canvas) => {
+    const bounds = canvas.getBoundingClientRect();
+    const viewport = canvas.closest('.canvas-viewport')?.getBoundingClientRect();
+    if (!viewport) throw new Error('The map viewport must be present.');
+    return { x: Math.round(bounds.x - viewport.x - viewport.width / 2), y: Math.round(bounds.y - viewport.y - viewport.height / 2) };
+  });
+
+  await page.goto('./');
+  await page.locator('input[type=file]').setInputFiles(atlasFile);
+  await expect.poll(() => preferredRecoveryId(page)).not.toBeNull();
+  await map(page).click();
+  await seed(page).fill('413');
+  await page.getByRole('spinbutton', { name: 'Width', exact: true }).fill('120');
+  await page.getByRole('spinbutton', { name: 'Height', exact: true }).fill('90');
+  await expect(generated).toHaveJSProperty('width', 120);
+  await expect(generated).toHaveJSProperty('height', 90);
+  const fitZoom = await zoom();
+  await page.getByRole('button', { name: 'Zoom in' }).click();
+  const selectedZoom = await zoom();
+  expect(selectedZoom).toBeGreaterThan(fitZoom);
+  const centered = await generated.boundingBox();
+  if (!centered) throw new Error('The map preview must be visible.');
+  await page.mouse.move(centered.x + centered.width / 2, centered.y + centered.height / 2);
+  await page.mouse.down({ button: 'middle' });
+  await page.mouse.move(centered.x + centered.width / 2 + 38, centered.y + centered.height / 2 + 22);
+  await page.mouse.up({ button: 'middle' });
+  const panned = await generated.boundingBox();
+  expect(panned?.x).toBeCloseTo(centered.x + 38, 0);
+  expect(panned?.y).toBeCloseTo(centered.y + 22, 0);
+  const pannedOffset = await cameraOffset();
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(page.getByRole('button', { name: /^Undo/ })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.editor-filename')).toHaveText('corner-full.png');
+
+  await atlas.click();
+  await map(page).click();
+  await expect.poll(zoom).toBe(selectedZoom);
+  await expect.poll(cameraOffset).toEqual(pannedOffset);
+  await expect(seed(page)).toHaveValue('413');
+
+  const other = await context.newPage();
+  await other.goto('./');
+  await other.locator('input[type=file]').setInputFiles(atlasFile);
+  await map(other).click();
+  await seed(other).fill('967');
+  await expect(seed(page)).toHaveValue('413');
+
+  await page.reload();
+  await recoveryList(page).getByRole('button', { name: 'Restore last session', exact: true }).click();
+  await expect(seed(page)).toHaveValue('413');
+  await expect(generated).toHaveJSProperty('width', 120);
+  await expect(generated).toHaveJSProperty('height', 90);
+  await expect.poll(zoom).toBe(selectedZoom);
+  await expect.poll(cameraOffset).toEqual(pannedOffset);
+  await page.getByRole('button', { name: 'Fit', exact: true }).click();
+  await expect.poll(zoom).toBe(fitZoom);
+  await page.reload();
+  await recoveryList(page).getByRole('button', { name: 'Restore last session', exact: true }).click();
+  await expect.poll(zoom).toBe(fitZoom);
+  await expect(seed(other)).toHaveValue('967');
+});
 
 test('keeps an untouched restored snapshot recoverable when another tab tries to discard it', async ({ page, context }) => {
   const originalId = await createUnsavedSnapshot(page);

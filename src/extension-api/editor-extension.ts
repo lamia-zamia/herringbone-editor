@@ -48,8 +48,17 @@ export interface PixelInspectionField {
 
 export type PaintColourTarget = 'foreground' | 'secondary';
 
+export interface ExtensionUiSettings {
+  readonly documentId: string;
+  readonly readPreferences: () => Readonly<Record<string, unknown>>;
+  readonly writePreferences: (patch: Readonly<Record<string, JsonValue>>) => void;
+  readonly readSession: () => Readonly<Record<string, unknown>>;
+  readonly writeSession: (patch: Readonly<Record<string, JsonValue>>) => void;
+}
+
 export interface ArtworkPanelProps {
   readonly fileName: string;
+  readonly settings: ExtensionUiSettings;
   readonly contextRevision: number;
   readonly foreground: number;
   readonly secondary: number;
@@ -57,10 +66,23 @@ export interface ArtworkPanelProps {
   readonly setPaintColour: (target: PaintColourTarget, rgba: number) => void;
 }
 
+export interface MapPreviewArtworkChange {
+  readonly tileId: string;
+  readonly pixels: ExtensionTile['pixels'];
+  readonly bounds: Rect;
+  readonly placements: readonly {
+    readonly rect: Rect;
+    readonly sourceX: number;
+    readonly sourceY: number;
+  }[];
+}
+
 export interface MapPreviewSource {
   readonly width: number;
   readonly height: number;
+  readonly layoutVersion?: symbol;
   readonly readPixels: () => RgbaImage;
+  readonly changesSince?: (previous: MapPreviewSource) => readonly MapPreviewArtworkChange[] | undefined;
 }
 
 export interface MapPreviewLayer {
@@ -83,7 +105,11 @@ export interface MapPreviewProps {
   readonly source: MapPreviewSource | null;
   readonly atlasSource: MapPreviewSource;
   readonly fileName: string;
+  readonly settings: ExtensionUiSettings;
   readonly visibleRegion: Rect | null;
+  readonly zoom: number;
+  readonly strokeActive: boolean;
+  readonly readBrushPoint: () => { readonly x: number; readonly y: number } | undefined;
   readonly contextRevision: number;
   readonly children: (display?: MapPreviewDisplay) => ReactNode;
 }
@@ -115,6 +141,7 @@ interface ExtensionCallbacks<State> {
   })[];
   readonly artworkPanel?: ComponentType<ArtworkPanelProps>;
   readonly mapPreview?: ComponentType<MapPreviewProps>;
+  readonly onWorkingSession?: (settings: ExtensionUiSettings) => void;
   readonly inspectPixel?: (target: PixelInspectionTarget, state: State) => readonly PixelInspectionField[];
   readonly overlays?: readonly (OverlayPart & {
     readonly marks: (tile: ExtensionTile, state: State, limit: number) => readonly OverlayMark[];
@@ -140,6 +167,7 @@ export interface EditorExtension {
   readonly overlays: readonly OverlayPart[];
   readonly artworkPanel?: ComponentType<ArtworkPanelProps>;
   readonly mapPreview?: ComponentType<MapPreviewProps>;
+  readonly onWorkingSession?: (settings: ExtensionUiSettings) => void;
   readonly initialize: () => ExtensionInstance;
   readonly projectState?: {
     readonly version: number;
@@ -172,7 +200,7 @@ export function checkMenus(menus: readonly EditorMenu[]): void {
 }
 
 function register<State>(definition: ExtensionCallbacks<State>, initial: State, codec?: ProjectStateCodec<State>): EditorExtension {
-  const { id, tools = [], overlays = [], artworkPanel, mapPreview, inspectPixel, validate } = definition;
+  const { id, tools = [], overlays = [], artworkPanel, mapPreview, onWorkingSession, inspectPixel, validate } = definition;
   checkPartIds([{ id }], 'extension');
   checkPartIds(tools, 'tool in extension ' + id);
   checkPartIds(overlays, 'overlay in extension ' + id);
@@ -208,6 +236,7 @@ function register<State>(definition: ExtensionCallbacks<State>, initial: State, 
     overlays: overlays.map(({ id, label, initiallyVisible }) => ({ id, label, initiallyVisible })),
     artworkPanel,
     mapPreview,
+    onWorkingSession,
     initialize: () => bind(initial),
     projectState: codec && { version: codec.version, read: (data, version) => bind(codec.read(data, version)) },
   };

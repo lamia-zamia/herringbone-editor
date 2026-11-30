@@ -1,0 +1,126 @@
+import type { ExtensionUiSettings, JsonValue } from '../extension-api/editor-extension';
+import type { PixelPoint } from './artwork';
+import { readExtensionPreferences, writeExtensionPreferences } from './editor-preferences';
+import { MAX_SEED, mapSizeLimit, type MapSettings } from './map-settings';
+
+type Fields = Readonly<Record<string, JsonValue>>;
+
+interface TabRecovery {
+  preferred?: string;
+  sessions: Record<string, Fields>;
+}
+
+// GitHub Pages project sites of one owner share an origin.
+export const recoveryScope = location.pathname.replace(/\/(?:index\.html)?$/, '') + '/';
+export const recoveryIndexKey = (scope: string) => 'recent-projects:' + scope;
+const storageKey = recoveryIndexKey(recoveryScope);
+const maxSessions = 16;
+let tabRecovery: TabRecovery | undefined;
+
+export function isSettingsRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function readTabRecovery(): TabRecovery {
+  if (tabRecovery) return tabRecovery;
+  try {
+    const stored = sessionStorage.getItem(storageKey);
+    if (stored && /^[0-9a-f-]{36}$/i.test(stored)) return tabRecovery = { preferred: stored, sessions: {} };
+    const parsed: unknown = stored && JSON.parse(stored);
+    if (isSettingsRecord(parsed)) {
+      const sessions = isSettingsRecord(parsed.sessions) ? Object.fromEntries(Object.entries(parsed.sessions).filter(
+        (entry): entry is [string, Fields] => /^[0-9a-f-]{36}$/i.test(entry[0]) && isSettingsRecord(entry[1]),
+      )) : {};
+      return tabRecovery = { preferred: typeof parsed.preferred === 'string' ? parsed.preferred : undefined, sessions };
+    }
+  } catch {
+    // Recovery settings remain available in memory when browser storage is blocked.
+  }
+  return tabRecovery = { sessions: {} };
+}
+
+function writeTabRecovery(): void {
+  try {
+    sessionStorage.setItem(storageKey, JSON.stringify(readTabRecovery()));
+  } catch {
+    // Recovery settings remain available in memory when browser storage is blocked.
+  }
+}
+
+export const recoveryPreference = () => readTabRecovery().preferred;
+
+export function preferRecovery(id: string): void {
+  readTabRecovery().preferred = id;
+  writeTabRecovery();
+}
+
+export function openWorkingSession(documentId: string, recoveredId?: string) {
+  const tab = readTabRecovery();
+  const extensions = new Map<string, ExtensionUiSettings>();
+  let sourceId = recoveredId;
+  let fields = (sourceId && tab.sessions[sourceId]) || {};
+  const write = (patch: Fields) => {
+    fields = { ...fields, ...patch };
+    const entries = Object.entries(tab.sessions).filter(([id]) => id !== documentId && id !== sourceId);
+    entries.push([documentId, fields]);
+    if (sourceId) entries.push([sourceId, fields]);
+    tab.sessions = Object.fromEntries(entries.slice(-maxSessions));
+    writeTabRecovery();
+  };
+  return {
+    documentId,
+    read: (): Readonly<Record<string, unknown>> => fields,
+    write,
+    saved() {
+      write({});
+      sourceId = undefined;
+    },
+    extension(id: string): ExtensionUiSettings {
+      const existing = extensions.get(id);
+      if (existing) return existing;
+      const section = 'extension:' + id;
+      const settings: ExtensionUiSettings = {
+        documentId,
+        readPreferences: () => readExtensionPreferences(id),
+        writePreferences: (patch) => writeExtensionPreferences(id, patch),
+        readSession: () => isSettingsRecord(fields[section]) ? fields[section] : {},
+        writeSession: (patch) => {
+          const current = fields[section];
+          write({ [section]: { ...(isSettingsRecord(current) ? current as Fields : {}), ...patch } });
+        },
+      };
+      extensions.set(id, settings);
+      return settings;
+    },
+  };
+}
+
+export type WorkingSession = ReturnType<typeof openWorkingSession>;
+
+export interface Camera {
+  readonly zoom: number;
+  readonly center: PixelPoint;
+}
+
+export function readCamera(fields: Readonly<Record<string, unknown>>, key: string): Camera | null {
+  const camera = fields[key];
+  if (!isSettingsRecord(camera) || !isSettingsRecord(camera.center)) return null;
+  const { zoom, center: { x, y } } = camera;
+  return typeof zoom === 'number' && zoom > 0 && zoom <= 64 && typeof x === 'number' && typeof y === 'number'
+    && Math.abs(x) <= 1e9 && Math.abs(y) <= 1e9 ? { zoom, center: { x, y } } : null;
+}
+
+export function writeCamera(session: WorkingSession, key: string, camera: Camera | null): void {
+  session.write({ [key]: camera ? { zoom: camera.zoom, center: { x: camera.center.x, y: camera.center.y } } : null });
+}
+
+export function readMapSettings(fields: Readonly<Record<string, unknown>>, fallback: MapSettings, shortSide: number): MapSettings {
+  const settings = fields.map;
+  if (!isSettingsRecord(settings)) return fallback;
+  const dimensionLimit = mapSizeLimit(shortSide);
+  const { seed, width, height } = settings;
+  return typeof seed === 'number' && Number.isInteger(seed) && seed >= 0 && seed <= MAX_SEED
+    && typeof width === 'number' && Number.isInteger(width) && width > 0 && width <= dimensionLimit
+    && typeof height === 'number' && Number.isInteger(height) && height > 0 && height <= dimensionLimit
+    ? { seed, width, height } : fallback;
+}

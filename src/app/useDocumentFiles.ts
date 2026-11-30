@@ -11,6 +11,7 @@ import { prepareProjectSerialization, type ProjectDocument, type ProjectSnapshot
 import { holdRecovery, preferRecovery, readRecentRecoveries, readRecovery, type RecoveryEntry } from './project-recovery';
 import { requestWorker } from './request-worker';
 import { useProjectRecovery, type RecoverySnapshot } from './useProjectRecovery';
+import { openWorkingSession, type WorkingSession } from './working-session';
 
 function projectSnapshot(session: DocumentSession, extensionData: ExtensionData): ProjectSnapshot {
   const { draft, artwork, mapSettings } = session.current;
@@ -39,12 +40,13 @@ function encodeProject(snapshot: ProjectSnapshot, signal: AbortSignal): Promise<
 }
 
 export function useDocumentFiles(extensions: readonly EditorExtension[], store: DocumentStore, session: DocumentSession | null,
-  strokeActive: boolean, onOpened: (project: ProjectDocument) => void) {
+  strokeActive: boolean, onOpened: (project: ProjectDocument, workingSession: WorkingSession) => void) {
   const [diagnostics, setDiagnostics] = useState<readonly Diagnostic[]>([]);
   const [fileError, setFileError] = useState<string | null>(null);
   const opening = useRef<AbortController | null>(null);
   const saving = useRef<AbortController | null>(null);
   const recoverySource = useRef<{ documentId: string; release: () => void } | null>(null);
+  const workingSession = useRef<WorkingSession | null>(null);
   const extensionState = session?.current.extensionState;
   const unknown = session?.unknownExtensionData;
   const serialized = useMemo(() => extensionState && unknown ? writeExtensionData(extensions, extensionState, unknown) : null,
@@ -54,6 +56,7 @@ export function useDocumentFiles(extensions: readonly EditorExtension[], store: 
   const { recoveries, error: recoveryError, persist, discard } = useProjectRecovery(
     snapshot, strokeActive, () => store.getState().session, session?.id,
     (id) => {
+      if (workingSession.current?.documentId === id) workingSession.current.saved();
       if (recoverySource.current?.documentId !== id) return;
       recoverySource.current.release();
       recoverySource.current = null;
@@ -100,6 +103,8 @@ export function useDocumentFiles(extensions: readonly EditorExtension[], store: 
     signal.throwIfAborted();
     saving.current?.abort();
     const id = crypto.randomUUID();
+    const working = openWorkingSession(id, recovery?.entry.id);
+    workingSession.current = working;
     recoverySource.current?.release();
     recoverySource.current = recovery ? { documentId: id, release: recovery.release } : null;
     store.dispatch({
@@ -117,7 +122,10 @@ export function useDocumentFiles(extensions: readonly EditorExtension[], store: 
     if (recovery) preferRecovery(recovery.entry.id);
     setDiagnostics([...sourceDiagnostics, ...extensionProject.diagnostics]);
     setFileError(null);
-    onOpened(project);
+    onOpened(project, working);
+    for (const extension of extensions) {
+      extension.onWorkingSession?.(working.extension(extension.id));
+    }
   };
 
   const requestOpen = async (prefix: string, action: (signal: AbortSignal) => Promise<void>) => {

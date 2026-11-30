@@ -15,13 +15,15 @@ ESLint checks import boundaries. `tsconfig.pure.json` checks the browser-indepen
 
 A tileset keeps its source atlas and each tile's original rectangle. Draft assignments describe target slots separately, and artwork edits are keyed by stable tile IDs. Rebuilding moves artwork into canonical slots and preserves existing IDs. IDs for blank tiles are never reused, including after undo.
 
-The artwork buffers hold straight RGBA8 samples. The editor reads and exports those buffers directly. Canvas displays them, including repeated instances of a source tile. The map worker computes placements from the connector assignments, seed and size without transferring edited artwork. The Map viewport uses source pixels for its camera and artwork tools. Extensions can draw positioned raster layers at other resolutions in the same viewport and request data for the visible rectangle.
+The artwork buffers hold straight RGBA8 samples. The editor reads and exports those buffers directly. Canvas displays them, including repeated instances of a source tile. The map worker computes placements from the connector assignments, seed and size without transferring edited artwork. The Map viewport uses source pixels for its camera and artwork tools. Extensions can draw positioned raster layers at other resolutions in the same viewport and request data for the visible rectangle. Preview sources expose artwork differences between snapshots of the same layout so derived previews can update every instance of an edited tile without composing the whole map.
 
 ## Project state and recovery
 
-Each document revision groups the draft, artwork, map settings and extension state. Saving captures one revision, which becomes the save point once its download starts. Project files store source artwork, IDs and assignments, so they can preserve drafts that cannot be exported as PNG.
+Each document revision groups the draft, artwork and authored extension state. Saving captures one revision, which becomes the save point once its download starts. Project files store source artwork, IDs and assignments, so they can preserve drafts that cannot be exported as PNG. The existing project map settings field supplies defaults on import.
 
 Recovery stores project snapshots in IndexedDB. Snapshot and recent-list changes share a transaction. Each open document owns its recovery ID, and restoring a snapshot opens a copy with a new ID. Web Locks prevent discarding a snapshot while its document is open or a write is pending.
+
+The recovery index's tab-local record also stores recent working settings keyed by recovery ID. A restored copy inherits the opening tab's settings for its source snapshot and takes ownership of its own record once its new snapshot is written. Workspace, selected tile, Atlas and Map cameras, and Map seed and dimensions are working settings. An independently opened atlas starts with fresh working settings, including when its filename matches another atlas. Appearance preferences and extension display preferences use the existing local appearance record. Neither preferences nor working settings create document revisions.
 
 ## Deployment
 

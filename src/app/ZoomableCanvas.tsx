@@ -1,9 +1,10 @@
-import { useEffect, useEffectEvent, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import type { MapPreviewDisplay, PixelInspectionField } from '../extension-api/editor-extension';
 import { isRgbaImage, rectContains, type Rect } from '../core/rgba-image';
-import { pixelOffset, readColour, tileArtwork, type PixelPoint } from './artwork';
-import { ArtworkCanvas, artworkOverlayPaths, indexRects, pointerPosition, sourcePixel, type ArtworkPlacement, type ArtworkSurface, type Outline } from './ArtworkCanvas';
+import { pixelOffset, readColour, tileArtwork, type ArtworkPlacement, type ArtworkSurface, type PixelPoint } from './artwork';
+import { ArtworkCanvas, artworkOverlayPaths, indexRects, pointerPosition, sourcePixel, type Outline } from './ArtworkCanvas';
 import type { ArtworkEditor } from './useArtworkEditor';
+import type { Camera } from './working-session';
 import './canvas-viewport.css';
 
 const MAX_DISPLAY_SIDE = 16384;
@@ -24,12 +25,10 @@ interface ZoomableCanvasProps {
   onInspect?: (placement: ArtworkPlacement) => void;
   onInspectPoint?: (point: PixelPoint) => void;
   focusPoint?: PixelPoint;
-  onVisibleRegion?: (region: Rect) => void;
-}
-
-interface Camera {
-  readonly zoom: number;
-  readonly center: PixelPoint;
+  initialCamera?: Camera | null;
+  onCameraChange?: (camera: Camera | null) => void;
+  onVisibleRegion?: (region: Rect, zoom: number) => void;
+  onPreviewPoint?: (point: PixelPoint) => void;
 }
 
 interface PanGesture {
@@ -39,14 +38,20 @@ interface PanGesture {
 }
 
 export function ZoomableCanvas({
-  surface, editor, preview, outlines, tileOutlineControl, label, idleReadout, readOnly = false, tileCheckerboard = false, onInspect, onInspectPoint, focusPoint, onVisibleRegion,
+  surface, editor, preview, outlines, tileOutlineControl, label, idleReadout, readOnly = false, tileCheckerboard = false, onInspect, onInspectPoint, focusPoint, onVisibleRegion, onPreviewPoint, initialCamera = null, onCameraChange,
 }: ZoomableCanvasProps) {
   const viewport = useRef<HTMLDivElement>(null);
   const spaceHeld = useRef(false);
   const pointerInside = useRef(false);
   const pan = useRef<PanGesture | null>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
-  const [camera, setCamera] = useState<Camera | null>(null);
+  const [camera, setCamera] = useState(initialCamera);
+  const persistedCamera = useRef(initialCamera);
+  useLayoutEffect(() => {
+    if (camera === persistedCamera.current) return;
+    persistedCamera.current = camera;
+    onCameraChange?.(camera);
+  }, [camera, onCameraChange]);
   const [panning, setPanning] = useState(false);
   const [hover, setHover] = useState<PixelPoint | null>(null);
   const [picked, setPicked] = useState<PixelPoint | null>(null);
@@ -110,9 +115,9 @@ export function ZoomableCanvas({
   const visibleHeight = size.height / zoom;
   useEffect(() => {
     if (hasSurface && visibleWidth > 0 && visibleHeight > 0) {
-      onVisibleRegion?.({ x: visibleX, y: visibleY, width: visibleWidth, height: visibleHeight });
+      onVisibleRegion?.({ x: visibleX, y: visibleY, width: visibleWidth, height: visibleHeight }, zoom);
     }
-  }, [hasSurface, visibleX, visibleY, visibleWidth, visibleHeight, onVisibleRegion]);
+  }, [hasSurface, visibleX, visibleY, visibleWidth, visibleHeight, zoom, onVisibleRegion]);
 
   const viewportPoint = (event: PointerEvent<HTMLDivElement>): PixelPoint => {
     if (event.target instanceof HTMLCanvasElement) return pointerPosition(event.target, event);
@@ -230,7 +235,11 @@ export function ZoomableCanvas({
   const move = (event: PointerEvent<HTMLDivElement>) => {
     const gesture = pan.current;
     if (!gesture || gesture.pointerId !== event.pointerId) {
-      if (!(event.target instanceof Element && event.target.closest('.canvas-options'))) setHover(viewportPoint(event));
+      if (!(event.target instanceof Element && event.target.closest('.canvas-options'))) {
+        const point = viewportPoint(event);
+        onPreviewPoint?.(point);
+        setHover(point);
+      }
       return;
     }
     const { zoom, center } = gesture.camera;
@@ -284,7 +293,10 @@ export function ZoomableCanvas({
         data-panning={panning}
         onPointerEnter={() => { pointerInside.current = true; }}
         onPointerLeave={() => { pointerInside.current = false; setHover(null); }}
-        onPointerDownCapture={start} onPointerMove={move} onPointerUp={stop}
+        onPointerDownCapture={(event) => {
+          onPreviewPoint?.(viewportPoint(event));
+          start(event);
+        }} onPointerMove={move} onPointerUp={stop}
         onPointerCancel={stop} onLostPointerCapture={stop}
         onAuxClick={(event) => { if (event.button === 1) event.preventDefault(); }}>
         <div className="canvas-world" data-tile-checkerboard={tileCheckerboard} style={{

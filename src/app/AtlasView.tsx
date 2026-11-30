@@ -1,25 +1,30 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import type { DiagnosticLocation } from '../core/diagnostic';
 import type { Tileset } from '../core/tileset';
 import { HEADER_PIXEL_COUNT } from '../format-stb/header';
 import { atlasArtworkSurface } from './atlas-artwork-surface';
 import { tileOutlines, tileRole } from './tile-outlines';
 import type { ArtworkEditor } from './useArtworkEditor';
+import { readCamera, writeCamera, type Camera, type WorkingSession } from './working-session';
 import { ZoomableCanvas } from './ZoomableCanvas';
 
 interface AtlasViewProps {
   tileset: Tileset;
   base: Tileset;
   editor: ArtworkEditor;
+  workingSession: WorkingSession;
+  showOutlines: boolean;
+  onShowOutlines: (show: boolean) => void;
   selectedTileId: string | null;
   highlightedTileIds: ReadonlySet<string>;
   focusLocation: DiagnosticLocation | null;
   onSelectTile: (tileId: string) => void;
 }
 
-export function AtlasView({ tileset, base, editor, selectedTileId, highlightedTileIds, focusLocation, onSelectTile }: AtlasViewProps) {
+export function AtlasView({ tileset, base, editor, workingSession, showOutlines, onShowOutlines, selectedTileId, highlightedTileIds, focusLocation, onSelectTile }: AtlasViewProps) {
   const atlas = tileset.sourceAtlas;
-  const [showOutlines, setShowOutlines] = useState(true);
+  const [initialCamera] = useState(() => readCamera(workingSession.read(), 'atlasCamera'));
+  const updateCamera = useCallback((camera: Camera | null) => writeCamera(workingSession, 'atlasCamera', camera), [workingSession]);
   const focusPoint = useMemo(() => {
     if (!focusLocation) return undefined;
     const tile = tileset.tiles.find(({ id }) => id === focusLocation.tileId);
@@ -43,7 +48,9 @@ export function AtlasView({ tileset, base, editor, selectedTileId, highlightedTi
       editor={editor}
       label="Tileset atlas artwork"
       outlines={outlines}
-      tileOutlineControl={{ visible: showOutlines, onChange: setShowOutlines }}
+      tileOutlineControl={{ visible: showOutlines, onChange: onShowOutlines }}
+      initialCamera={initialCamera}
+      onCameraChange={updateCamera}
       idleReadout="Header: magenta mark, top right"
       focusPoint={focusPoint}
       onInspect={({ tile }) => onSelectTile(tile.id)}

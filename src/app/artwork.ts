@@ -11,6 +11,19 @@ export interface TileSelection {
   readonly rect: Rect;
 }
 
+export interface ArtworkPlacement {
+  readonly tile: Tile;
+  readonly rect: Rect;
+}
+
+export interface ArtworkSurface {
+  readonly width: number;
+  readonly height: number;
+  readonly background?: RgbaImage;
+  readonly clearedAreas?: readonly Rect[];
+  readonly placements: readonly ArtworkPlacement[];
+}
+
 export type Artwork = ReadonlyMap<string, RgbaImage>;
 
 export const tileArtwork = (artwork: Artwork, tile: Tile): RgbaImage => artwork.get(tile.id) ?? tile.pixels;

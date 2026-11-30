@@ -51,7 +51,7 @@ Extensions can add their own tools, and overlay checkboxes, to the same toolbar.
 | Ctrl+S (⌘S) | save the project |
 | Escape | clear the area selection |
 
-Canvas and edit shortcuts are ignored while a form field has focus. Undo covers painting, label and variant changes, artwork swaps, tile removal, atlas rebuilds, map settings and extension tool actions. History lasts for the open session and retains up to 256 commands within an estimated memory budget of 96 MiB. Older steps expire when either limit is reached. If the rebuild's undo entry would exceed the entire budget, the editor asks for confirmation before applying the rebuild and clearing undo and redo history.
+Canvas and edit shortcuts are ignored while a form field has focus. Undo covers painting, label and variant changes, artwork swaps, tile removal, atlas rebuilds and extension tool actions. History lasts for the open session and retains up to 256 commands within an estimated memory budget of 96 MiB. Older steps expire when either limit is reached. If the rebuild's undo entry would exceed the entire budget, the editor asks for confirmation before applying the rebuild and clearing undo and redo history.
 
 ## Map preview
 
@@ -66,7 +66,9 @@ The preview uses every tile whose connector labels are in range, and needs at le
 
 ## Save and export
 
-**File → Save project…** downloads `<name>.wang.json`, including drafts with layout issues. The file holds the artwork atlas as a lossless PNG, stable tile IDs and assignments, the target layout, the guide setting, the map settings and any extension data. **Unsaved** clears when the downloaded revision is the current one or when undo or redo returns to it. Saving during a stroke includes the paint at the moment you request the download. Further paint in that stroke is a separate undo step.
+**File → Save project…** downloads `<name>.wang.json`, including drafts with layout issues. The file holds the artwork atlas as a lossless PNG, stable tile IDs and assignments, the target layout, the guide setting, and authored extension data. **Unsaved** clears when the downloaded revision is the current one or when undo or redo returns to it. Saving during a stroke includes the paint at the moment you request the download. Further paint in that stroke is a separate undo step.
+
+Workspace selection, Atlas and Map cameras, and the Map preview seed and size are remembered in the current tab. After a reload, **Restore last session** recovers them with the atlas. A project can supply initial map defaults when opened in a new tab.
 
 The start screen offers unsaved recovery snapshots and recent clean ones. When the browser supports recovery locks, automatic cleanup keeps up to five recent clean snapshots and preserves any additional snapshots in use by an open document or a pending write. **Restore last session** opens this tab's last available snapshot, or the newest one in this browser. A restored document is marked unsaved if it still needs a project download.
 

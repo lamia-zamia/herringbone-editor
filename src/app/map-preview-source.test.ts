@@ -1,0 +1,31 @@
+import { expect, it } from 'vitest';
+import type { Tile } from '../core/tileset';
+import { previewSource } from './map-preview-source';
+
+it('reports edits in each visible placement, including clipped tiles and undo', () => {
+  const atlasBounds = { x: 0, y: 0, width: 4, height: 2 };
+  const tile: Tile = {
+    id: 'repeated', orientation: 'H', labels: [0, 0, 0, 0, 0, 0], variantX: 0, variantY: 0,
+    atlasBounds, pixels: { width: 4, height: 2, pixels: new Uint8Array(32) },
+  };
+  const surface = { width: 10, height: 2, placements: [
+    { tile, rect: { ...atlasBounds, x: -2 } },
+    { tile, rect: { ...atlasBounds, x: 2 } },
+    { tile, rect: { ...atlasBounds, x: 8 } },
+  ] };
+  const pixels = { ...tile.pixels, pixels: tile.pixels.pixels.slice() };
+  pixels.pixels.set([255, 0, 0, 173], 4 * 5);
+  pixels.pixels.set([0, 0, 0, 113], 4 * 6);
+  const before = previewSource(surface, new Map());
+  const after = previewSource(surface, new Map([[tile.id, pixels]]));
+  const changed = { tileId: tile.id, pixels, bounds: { x: 1, y: 1, width: 2, height: 1 }, placements: [
+    { rect: { x: 0, y: 1, width: 1, height: 1 }, sourceX: 2, sourceY: 1 },
+    { rect: { x: 3, y: 1, width: 2, height: 1 }, sourceX: 1, sourceY: 1 },
+    { rect: { x: 9, y: 1, width: 1, height: 1 }, sourceX: 1, sourceY: 1 },
+  ] };
+  expect(after.layoutVersion).toBe(before.layoutVersion);
+  expect(after.changesSince?.(before)).toEqual([changed]);
+  expect(before.changesSince?.(after)).toEqual([{ ...changed, pixels: tile.pixels }]);
+  expect(after.changesSince?.(after)).toEqual([]);
+  expect(after.changesSince?.(previewSource({ ...surface }, new Map()))).toBeUndefined();
+});
