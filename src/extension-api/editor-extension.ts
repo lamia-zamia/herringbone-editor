@@ -59,6 +59,7 @@ export interface ArtworkPanelProps {
 
 export interface MapPreviewDisplay {
   readonly image?: RgbaImage;
+  readonly independentCoordinates?: boolean;
   readonly inspectPixel?: (point: { readonly x: number; readonly y: number }) => readonly PixelInspectionField[];
 }
 

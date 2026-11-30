@@ -1,7 +1,7 @@
 import { useMemo, useState, type ComponentType } from 'react';
 import { createPortal } from 'react-dom';
 import { placedTiles } from '../core/placement';
-import { blitImage, type RgbaImage } from '../core/rgba-image';
+import { blitImage, isRgbaImage, type RgbaImage } from '../core/rgba-image';
 import type { Tileset } from '../core/tileset';
 import type { MapPreviewDisplay, MapPreviewProps } from '../extension-api/editor-extension';
 import { tileArtwork } from './artwork';
@@ -90,18 +90,23 @@ export function MapView({ tileset, editor, generation, settings, preview: Previe
     </div>
   );
 
-  const viewport = (display?: MapPreviewDisplay) => (
-    <ZoomableCanvas
-      surface={surface}
-      preview={display}
-      editor={editor}
-      label="Generated map artwork"
-      outlines={outlines}
-      tileOutlineControl={{ visible: showOutlines, onChange: setShowOutlines }}
-      idleReadout="Click a tile to inspect its source"
-      onInspect={({ tile }) => onSelectTile(tile.id)}
-    />
-  );
+  const viewport = (display?: MapPreviewDisplay) => {
+    const image = display?.image;
+    const independent = surface && display?.independentCoordinates && image && isRgbaImage(image);
+    return (
+      <ZoomableCanvas
+        key={independent ? 'derived' : 'source'}
+        surface={independent && image ? { width: image.width, height: image.height, placements: [] } : surface}
+        preview={display}
+        editor={editor}
+        label="Generated map artwork"
+        outlines={independent ? [] : outlines}
+        tileOutlineControl={independent ? undefined : { visible: showOutlines, onChange: setShowOutlines }}
+        idleReadout={independent ? 'Click a pixel to inspect it' : 'Click a tile to inspect its source'}
+        onInspect={independent ? undefined : ({ tile }) => onSelectTile(tile.id)}
+      />
+    );
+  };
 
   return (
     <div className="map-view">
