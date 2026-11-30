@@ -1,8 +1,8 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type PointerEvent } from 'react';
 import type { MapPreviewDisplay, PixelInspectionField } from '../extension-api/editor-extension';
-import { isRgbaImage, rectContains } from '../core/rgba-image';
+import { isRgbaImage, rectContains, type Rect } from '../core/rgba-image';
 import { pixelOffset, readColour, tileArtwork, type PixelPoint } from './artwork';
-import { ArtworkCanvas, artworkOverlayPaths, indexRects, pointerPixel, type ArtworkPlacement, type ArtworkSurface, type Outline } from './ArtworkCanvas';
+import { ArtworkCanvas, artworkOverlayPaths, indexRects, pointerPosition, sourcePixel, type ArtworkPlacement, type ArtworkSurface, type Outline } from './ArtworkCanvas';
 import type { ArtworkEditor } from './useArtworkEditor';
 import './canvas-viewport.css';
 
@@ -24,6 +24,7 @@ interface ZoomableCanvasProps {
   onInspect?: (placement: ArtworkPlacement) => void;
   onInspectPoint?: (point: PixelPoint) => void;
   focusPoint?: PixelPoint;
+  onVisibleRegion?: (region: Rect) => void;
 }
 
 interface Camera {
@@ -38,7 +39,7 @@ interface PanGesture {
 }
 
 export function ZoomableCanvas({
-  surface, editor, preview, outlines, tileOutlineControl, label, idleReadout, readOnly = false, tileCheckerboard = false, onInspect, onInspectPoint, focusPoint,
+  surface, editor, preview, outlines, tileOutlineControl, label, idleReadout, readOnly = false, tileCheckerboard = false, onInspect, onInspectPoint, focusPoint, onVisibleRegion,
 }: ZoomableCanvasProps) {
   const viewport = useRef<HTMLDivElement>(null);
   const spaceHeld = useRef(false);
@@ -50,6 +51,7 @@ export function ZoomableCanvas({
   const [hover, setHover] = useState<PixelPoint | null>(null);
   const [picked, setPicked] = useState<PixelPoint | null>(null);
   const [lastFocus, setLastFocus] = useState<PixelPoint | undefined>();
+  const [lastNavigation, setLastNavigation] = useState<PixelPoint | undefined>();
   const hasSurface = surface !== null;
   const width = surface?.width ?? 1;
   const height = surface?.height ?? 1;
@@ -58,17 +60,15 @@ export function ZoomableCanvas({
   const findPlacement = useMemo(() => indexRects(placements ?? [], ({ rect }) => rect), [placements]);
   const findClearedArea = useMemo(() => clearedAreas && indexRects(clearedAreas, (rect) => rect), [clearedAreas]);
   const { marks, overlaysLimited } = editor.extensionHost;
-  const suppliedImage = preview?.image;
-  const previewImage = suppliedImage?.width === width && suppliedImage.height === height && isRgbaImage(suppliedImage)
-    ? suppliedImage : undefined;
-  const hasPreview = previewImage !== undefined;
-  const previewInspection = preview?.inspectPixel;
+  const layers = useMemo(() => preview?.layers?.filter(({ image, bounds }) =>
+    bounds.width > 0 && bounds.height > 0 && isRgbaImage(image)), [preview?.layers]);
+  const hasPreview = layers !== undefined;
   const { paths, limited } = useMemo(
     () => artworkOverlayPaths(placements ?? [], hasPreview ? new Map() : marks, outlines), [placements, hasPreview, marks, outlines],
   );
   const leftInset = Math.min(58, size.width / 5);
   const rightInset = Math.min(16, size.width / 12);
-  const topInset = Math.min(tileOutlineControl ? 46 : 16, size.height / 4);
+  const topInset = Math.min(tileOutlineControl || preview ? 46 : 16, size.height / 4);
   const bottomInset = Math.min(16, size.height / 8);
   const focus = {
     x: (size.width + leftInset - rightInset) / 2,
@@ -95,6 +95,30 @@ export function ZoomableCanvas({
   const minZoom = Math.min(MIN_ZOOM, fit.zoom / 4);
   const activeCamera = camera ?? fit;
   const zoom = Math.min(maxZoom, activeCamera.zoom);
+  if (lastNavigation !== preview?.centerOn) {
+    setLastNavigation(preview?.centerOn);
+    if (preview?.centerOn) {
+      setCamera({ zoom, center: preview.centerOn });
+      setHover(null);
+    }
+  }
+  const left = focus.x - activeCamera.center.x * zoom;
+  const top = focus.y - activeCamera.center.y * zoom;
+  const visibleX = -left / zoom;
+  const visibleY = -top / zoom;
+  const visibleWidth = size.width / zoom;
+  const visibleHeight = size.height / zoom;
+  useEffect(() => {
+    if (hasSurface && visibleWidth > 0 && visibleHeight > 0) {
+      onVisibleRegion?.({ x: visibleX, y: visibleY, width: visibleWidth, height: visibleHeight });
+    }
+  }, [hasSurface, visibleX, visibleY, visibleWidth, visibleHeight, onVisibleRegion]);
+
+  const viewportPoint = (event: PointerEvent<HTMLDivElement>): PixelPoint => {
+    if (event.target instanceof HTMLCanvasElement) return pointerPosition(event.target, event);
+    const bounds = event.currentTarget.getBoundingClientRect();
+    return { x: (event.clientX - bounds.left - left) / zoom, y: (event.clientY - bounds.top - top) / zoom };
+  };
 
   const zoomBy = (direction: -1 | 1, cursor = focus) => {
     setCamera((current) => {
@@ -187,20 +211,14 @@ export function ZoomableCanvas({
       return;
     }
 
-    if (!(event.target instanceof HTMLCanvasElement)) return;
-    if (previewImage) {
-      if (primary) {
-        const point = pointerPixel(event.target, event);
-        setPicked(point);
-        const placement = findPlacement(point);
-        if (placement) onInspect?.(placement);
-      }
-      event.stopPropagation();
+    if (!(event.target instanceof HTMLCanvasElement)) {
+      if (primary && preview && (readOnly || editor.tool === 'inspect')) setPicked(viewportPoint(event));
       return;
     }
+    if (primary && readOnly && preview) setPicked(viewportPoint(event));
     const inspect = primary && !event.altKey && onInspectPoint && (readOnly || editor.tool === 'inspect');
     if (inspect) {
-      const point = pointerPixel(event.target, event);
+      const point = sourcePixel(pointerPosition(event.target, event));
       if (rectContains({ x: 0, y: 0, width, height }, point.x, point.y)) {
         onInspectPoint(point);
         if (editor.extensionHost.hasPixelInspector) setPicked(point);
@@ -211,7 +229,10 @@ export function ZoomableCanvas({
 
   const move = (event: PointerEvent<HTMLDivElement>) => {
     const gesture = pan.current;
-    if (!gesture || gesture.pointerId !== event.pointerId) return;
+    if (!gesture || gesture.pointerId !== event.pointerId) {
+      if (!(event.target instanceof Element && event.target.closest('.canvas-options'))) setHover(viewportPoint(event));
+      return;
+    }
     const { zoom, center } = gesture.camera;
     setCamera({
       zoom,
@@ -230,19 +251,29 @@ export function ZoomableCanvas({
 
   let readout = idleReadout;
   let inspection: readonly PixelInspectionField[] = [];
-  const point = hover ?? picked;
-  if (point && rectContains({ x: 0, y: 0, width, height }, point.x, point.y)) {
-    const placement = findPlacement(point);
-    const image = previewImage ?? (placement ? tileArtwork(editor.artwork, placement.tile)
-      : findClearedArea?.(point) ? undefined : surface.background);
-    const local = placement && !previewImage ? { x: point.x - placement.rect.x, y: point.y - placement.rect.y } : point;
+  const position = hover ?? picked;
+  const point = position && sourcePixel(position);
+  const placement = point && !preview?.readOnly ? findPlacement(point) : undefined;
+  if (point && !preview?.readOnly && rectContains({ x: 0, y: 0, width, height }, point.x, point.y)) {
+    const image = placement ? tileArtwork(editor.artwork, placement.tile)
+      : findClearedArea?.(point) ? undefined : surface.background;
+    const local = placement ? { x: point.x - placement.rect.x, y: point.y - placement.rect.y } : point;
     const offset = image && pixelOffset(image, local);
     const sample = image && offset !== undefined ? Array.from(image.pixels.subarray(offset, offset + 4)) : [0, 0, 0, 0];
     readout = 'x ' + point.x + ', y ' + point.y + ' · RGBA ' + sample.join(', ') + (placement ? ' · ' + placement.tile.id : '');
-    if (previewImage) {
-      inspection = previewInspection?.(point) ?? [];
-    } else if (placement && image && offset !== undefined) {
+    if (placement && image && offset !== undefined) {
       inspection = editor.extensionHost.inspectPixel(placement.tile, local.x, local.y, readColour(image.pixels, offset));
+    }
+  }
+  if (position && layers) {
+    const layer = layers.find(({ bounds }) => rectContains(bounds, position.x, position.y));
+    if (layer?.inspectPixel) {
+      const { bounds, image } = layer;
+      const displayPoint = sourcePixel({
+        x: (position.x - bounds.x) * image.width / bounds.width,
+        y: (position.y - bounds.y) * image.height / bounds.height,
+      });
+      inspection = [...layer.inspectPixel(displayPoint), ...inspection];
     }
   }
 
@@ -252,30 +283,34 @@ export function ZoomableCanvas({
       <div className="canvas-viewport" ref={viewport} role="group" aria-label="Canvas viewport" tabIndex={0}
         data-panning={panning}
         onPointerEnter={() => { pointerInside.current = true; }}
-        onPointerLeave={() => { pointerInside.current = false; }}
+        onPointerLeave={() => { pointerInside.current = false; setHover(null); }}
         onPointerDownCapture={start} onPointerMove={move} onPointerUp={stop}
         onPointerCancel={stop} onLostPointerCapture={stop}
         onAuxClick={(event) => { if (event.button === 1) event.preventDefault(); }}>
         <div className="canvas-world" data-tile-checkerboard={tileCheckerboard} style={{
-          left: focus.x - activeCamera.center.x * zoom,
-          top: focus.y - activeCamera.center.y * zoom,
+          left, top,
           visibility: size.width && size.height ? 'visible' : 'hidden',
         }}>
           {tileCheckerboard && surface.placements.map(({ rect }) => (
             <div key={rect.x + ':' + rect.y} className="pixel-canvas canvas-tile-background" aria-hidden="true"
               style={{ left: rect.x * zoom, top: rect.y * zoom, width: rect.width * zoom, height: rect.height * zoom }} />
           ))}
-          <ArtworkCanvas surface={surface} previewImage={previewImage} editor={editor} zoom={zoom} paths={paths} label={label} findPlacement={findPlacement}
-            onInspect={onInspect} onPickPixel={editor.extensionHost.hasPixelInspector ? setPicked : undefined} onHover={setHover} />
+          <ArtworkCanvas surface={surface} layers={layers} sourceHighlight={preview && hover && placement ? point ?? undefined : undefined}
+            editor={editor} readOnly={readOnly} zoom={zoom} paths={paths} label={label} findPlacement={findPlacement}
+            onInspect={onInspect} onPickPixel={preview || editor.extensionHost.hasPixelInspector ? setPicked : undefined} />
         </div>
-        {tileOutlineControl && <div className="canvas-options">
-          <label>
+        {(tileOutlineControl || preview?.canvasControls) && <div className="canvas-options">
+          {preview?.canvasControls}
+          {tileOutlineControl && <label>
             <input type="checkbox" checked={tileOutlineControl.visible}
               onChange={(event) => tileOutlineControl.onChange(event.target.checked)} /> Tile outlines
-          </label>
+          </label>}
         </div>}
+        <div className="canvas-preview-status" role="status">
+          {preview?.status && <div>{preview.status}</div>}
+          {!hasPreview && (limited || overlaysLimited) && <div>Extension overlay limit reached. Some marks are hidden.</div>}
+        </div>
       </div>
-      {!previewImage && (limited || overlaysLimited) && <div className="canvas-overlay-limit" role="status">Extension overlay limit reached. Some marks are hidden.</div>}
       <div className="canvas-footer">
         <span className="pixel-readout" title={readout}>{readout}</span>
         {inspection[0] && <span className="pixel-inspection-summary" title={inspection.map(({ label, value }) => `${label} · ${value}`).join('\n')}>

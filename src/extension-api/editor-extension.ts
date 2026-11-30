@@ -57,14 +57,33 @@ export interface ArtworkPanelProps {
   readonly setPaintColour: (target: PaintColourTarget, rgba: number) => void;
 }
 
-export interface MapPreviewDisplay {
-  readonly image?: RgbaImage;
-  readonly independentCoordinates?: boolean;
+export interface MapPreviewSource {
+  readonly width: number;
+  readonly height: number;
+  readonly readPixels: () => RgbaImage;
+}
+
+export interface MapPreviewLayer {
+  readonly image: RgbaImage;
+  readonly bounds: Rect;
   readonly inspectPixel?: (point: { readonly x: number; readonly y: number }) => readonly PixelInspectionField[];
 }
 
+export interface MapPreviewDisplay {
+  readonly layers?: readonly MapPreviewLayer[];
+  readonly sourceLayout?: 'atlas';
+  readonly readOnly?: boolean;
+  readonly toolbar?: ReactNode;
+  readonly canvasControls?: ReactNode;
+  readonly status?: ReactNode;
+  readonly centerOn?: { readonly x: number; readonly y: number };
+}
+
 export interface MapPreviewProps {
-  readonly source: { readonly width: number; readonly height: number; readonly readPixels: () => RgbaImage } | null;
+  readonly source: MapPreviewSource | null;
+  readonly atlasSource: MapPreviewSource;
+  readonly fileName: string;
+  readonly visibleRegion: Rect | null;
   readonly contextRevision: number;
   readonly children: (display?: MapPreviewDisplay) => ReactNode;
 }

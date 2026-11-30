@@ -1,9 +1,10 @@
 import { useLayoutEffect, useMemo, useRef, type PointerEvent } from 'react';
 import { blitImage, rectContains, type Rect, type RgbaImage } from '../core/rgba-image';
 import type { Tile } from '../core/tileset';
-import type { OverlayMark } from '../extension-api/editor-extension';
+import type { MapPreviewLayer, OverlayMark } from '../extension-api/editor-extension';
 import { pixelOffset, readColour, tileArtwork, type Artwork, type PixelPoint } from './artwork';
 import { context2d, displayImageData } from './paint-image';
+import { PreviewLayerCanvas } from './PreviewLayerCanvas';
 import type { ArtworkEditor } from './useArtworkEditor';
 
 export interface ArtworkPlacement {
@@ -29,14 +30,15 @@ export interface Outline {
 interface ArtworkCanvasProps {
   readonly surface: ArtworkSurface;
   readonly editor: ArtworkEditor;
-  readonly previewImage?: RgbaImage;
+  readonly layers?: readonly MapPreviewLayer[];
+  readonly sourceHighlight?: PixelPoint;
+  readonly readOnly?: boolean;
   readonly zoom: number;
   readonly label: string;
   readonly paths: ReturnType<typeof artworkOverlayPaths>['paths'];
   readonly findPlacement: FindPlacement;
   readonly onInspect?: (placement: ArtworkPlacement) => void;
   readonly onPickPixel?: (point: PixelPoint) => void;
-  readonly onHover?: (point: PixelPoint | null) => void;
 }
 
 interface Gesture {
@@ -107,13 +109,15 @@ export function indexRects<Item>(items: readonly Item[], boundsOf: (item: Item) 
     ?.find((item) => rectContains(boundsOf(item), x, y));
 }
 
-export function pointerPixel(canvas: HTMLCanvasElement, { clientX, clientY }: Pick<PointerEvent, 'clientX' | 'clientY'>): PixelPoint {
+export function pointerPosition(canvas: HTMLCanvasElement, { clientX, clientY }: Pick<PointerEvent, 'clientX' | 'clientY'>): PixelPoint {
   const bounds = canvas.getBoundingClientRect();
   return {
-    x: Math.floor((clientX - bounds.left) * canvas.width / bounds.width),
-    y: Math.floor((clientY - bounds.top) * canvas.height / bounds.height),
+    x: (clientX - bounds.left) * canvas.width / bounds.width,
+    y: (clientY - bounds.top) * canvas.height / bounds.height,
   };
 }
+
+export const sourcePixel = ({ x, y }: PixelPoint): PixelPoint => ({ x: Math.floor(x), y: Math.floor(y) });
 
 function localPoint({ x, y }: PixelPoint, rect: Rect): PixelPoint {
   return { x: x - rect.x, y: y - rect.y };
@@ -161,7 +165,7 @@ function drawArtwork(canvas: HTMLCanvasElement, surface: ArtworkSurface, artwork
   }
 }
 
-export function ArtworkCanvas({ surface, editor, previewImage, zoom, label, paths, findPlacement, onInspect, onPickPixel, onHover }: ArtworkCanvasProps) {
+export function ArtworkCanvas({ surface, editor, layers, sourceHighlight, readOnly, zoom, label, paths, findPlacement, onInspect, onPickPixel }: ArtworkCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const lastDraw = useRef<{ surface: ArtworkSurface; artwork: Artwork } | null>(null);
   const gesture = useRef<Gesture | null>(null);
@@ -176,22 +180,17 @@ export function ArtworkCanvas({ surface, editor, previewImage, zoom, label, path
 
   useLayoutEffect(() => {
     if (!canvasRef.current) return;
-    if (previewImage) {
-      context2d(canvasRef.current).putImageData(displayImageData(previewImage), 0, 0);
-      lastDraw.current = null;
-      return;
-    }
     const previous = lastDraw.current;
     drawArtwork(canvasRef.current, surface, artwork, previous?.surface === surface ? previous.artwork : null);
     lastDraw.current = { surface, artwork };
-  }, [surface, artwork, previewImage]);
+  }, [surface, artwork]);
 
   const selectionPath = useMemo(() => {
-    if (!selection || previewImage) return '';
+    if (!selection || readOnly) return '';
     return surface.placements.filter(({ tile }) => tile.id === selection.tileId).map(({ rect }) =>
       rectanglePath(selection.rect, rect.x, rect.y),
     ).join('');
-  }, [surface, selection, previewImage]);
+  }, [surface, selection, readOnly]);
 
   const updateGesture = (active: Gesture, point: PixelPoint) => {
     const { placement: { tile, rect }, anchor } = active;
@@ -209,7 +208,8 @@ export function ArtworkCanvas({ surface, editor, previewImage, zoom, label, path
     const secondary = event.button === 2;
     const sampling = event.altKey || tool === 'eyedropper';
     if (secondary && !sampling && tool !== 'pencil' && tool !== 'fill' && tool !== 'eraser') return;
-    const point = pointerPixel(event.currentTarget, event);
+    const position = pointerPosition(event.currentTarget, event);
+    const point = sourcePixel(position);
     const placement = findPlacement(point);
     if (!placement) {
       if (tool === 'select' && !sampling) dispatch({ type: 'select', selection: null });
@@ -221,7 +221,7 @@ export function ArtworkCanvas({ surface, editor, previewImage, zoom, label, path
       const image = tileArtwork(artwork, tile);
       const sample = readColour(image.pixels, pixelOffset(image, local));
       setPaintColour(secondary ? 'secondary' : 'foreground', sample);
-      onPickPixel?.(point);
+      onPickPixel?.(position);
       return;
     }
     const paintColour = tool === 'eraser' ? 0 : secondary ? secondaryColour : colour;
@@ -229,7 +229,7 @@ export function ArtworkCanvas({ surface, editor, previewImage, zoom, label, path
       extensionHost.clickTool(tool, tile, local.x, local.y);
     } else if (tool === 'inspect') {
       onInspect?.(placement);
-      onPickPixel?.(point);
+      onPickPixel?.(position);
     } else if (tool === 'fill') {
       rememberPaintColour(paintColour);
       dispatch({ type: 'fill', tile, point: local, colour: paintColour });
@@ -248,7 +248,7 @@ export function ArtworkCanvas({ surface, editor, previewImage, zoom, label, path
   const stop = (event: PointerEvent<HTMLCanvasElement>, useLastPoint: boolean) => {
     const active = gesture.current;
     if (active?.pointerId !== event.pointerId) return;
-    if (useLastPoint) updateGesture(active, pointerPixel(event.currentTarget, event));
+    if (useLastPoint) updateGesture(active, sourcePixel(pointerPosition(event.currentTarget, event)));
     gesture.current = null;
     if (active.tool !== 'select') dispatch({ type: 'finish' });
   };
@@ -260,30 +260,31 @@ export function ArtworkCanvas({ surface, editor, previewImage, zoom, label, path
         width={width}
         height={height}
         className="pixel-canvas"
+        data-source-hidden={layers !== undefined}
         role="img"
         aria-label={label}
         onPointerDown={start}
         onPointerMove={(event) => {
-          const point = pointerPixel(event.currentTarget, event);
-          onHover?.(point);
           const active = gesture.current;
           if (active?.pointerId !== event.pointerId) return;
           const buttonMask = active.button === 0 ? 1 : 2;
           if (event.pointerType === 'mouse' && !(event.buttons & buttonMask)) stop(event, false);
-          else updateGesture(active, point);
+          else updateGesture(active, sourcePixel(pointerPosition(event.currentTarget, event)));
         }}
-        onPointerLeave={() => onHover?.(null)}
         onPointerUp={(event) => stop(event, true)}
         onPointerCancel={(event) => stop(event, false)}
         onLostPointerCapture={(event) => stop(event, false)}
         onContextMenu={(event) => event.preventDefault()}
       />
-      {(paths.length > 0 || selectionPath) && (
+      {layers?.map((layer) => <PreviewLayerCanvas key={layer.bounds.x + ':' + layer.bounds.y} layer={layer} zoom={zoom} />)}
+      {(paths.length > 0 || selectionPath || sourceHighlight) && (
         <svg className="artwork-overlays" aria-hidden="true" viewBox={`0 0 ${width} ${height}`}>
           {paths.map(({ colour, lineWidth, fill, path }, index) => (
             <path key={index} d={path} fill={fill ? colour : 'none'} stroke={fill ? 'none' : colour}
               strokeWidth={lineWidth} vectorEffect="non-scaling-stroke" />
           ))}
+          {sourceHighlight && <path className="artwork-source-cell" fill="none" vectorEffect="non-scaling-stroke"
+            d={rectanglePath({ ...sourceHighlight, width: 1, height: 1 })} />}
           {selectionPath && <path className="artwork-selection" d={selectionPath} fill="none" vectorEffect="non-scaling-stroke" />}
         </svg>
       )}

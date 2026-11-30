@@ -99,11 +99,13 @@ The editor retains up to 16,384 rectangles per overlay on a source tile and up t
 
 ## Map preview
 
-The first registered extension with a `mapPreview` component supplies optional controls and a presentation of the current generated map. The component mounts for an open Map workspace. Its props include `contextRevision`, a nullable `source` and the viewport render function `children(display?)`. Render that function once in a stable position so the viewport retains pan and zoom.
+The first registered extension with a `mapPreview` component supplies optional controls and displays for the Map workspace. Render `children(display?)` once in a stable position to retain the camera and picked location. Put controls in `toolbar` for the workspace header and `canvasControls` for viewport display options. The optional `status` appears over the viewport without resizing it.
 
-Call `children()` for raw artwork. For a derived display, pass `{ image, inspectPixel? }`. By default the RGBA buffer uses the source dimensions and coordinates. it is display-only and the viewport disables painting and tile artwork overlays while showing it. The optional inspector receives map-local integer coordinates and returns text fields for that display. Tile selection and connector outlines remain available for displays aligned with the source. Set `independentCoordinates: true` for a derived image with its own pixel grid and dimensions. The viewport fits that grid, keeps its camera across derived frames, and passes derived coordinates to the inspector.
+Omit `layers` to display raw artwork. Each derived layer specifies an RGBA `image` and its `bounds` in source-pixel units. The bounds position and scale the image independently of its sample dimensions. An empty layer list hides the artwork while a display loads. The optional layer inspector receives integer coordinates local to that layer's raster. Retained frames must keep their original positions and should omit inspection when their data are stale.
 
-The source changes when the accepted placements, dimensions or artwork change. It is null during generation or when the map is unavailable. Check dimensions before calling `source.readPixels()`, which lazily composes an exact RGBA buffer from current artwork and caches it for that source. Treat the returned samples as read-only. Use source identity and context revision to scope asynchronous work, cancel it on replacement or unmount, and ignore results that no longer match the active display. Changing displays has no effect on the tiler or project data.
+The camera and pointer use the source grid. The editor floors the continuous pointer position to a source cell and resolves the original placement and tile-local pixel for every artwork tool. Changing layers preserves the camera and artwork tools, including selections and exact RGBA sampling. Use `sourceLayout: 'atlas'` when displaying the edited document as a literal atlas, and `readOnly` for external displays. An explicit navigation action can pass a new `centerOn` point in source units to move the camera center at the current zoom.
+
+The nullable `source` describes the accepted Wang placements. The `atlasSource` always describes the current document's source atlas with its edits applied. Check dimensions before calling either `readPixels()` function, which lazily composes and caches an exact RGBA buffer for that source. Treat the samples as read-only. `visibleRegion` is initially null and then reports the viewport rectangle in source units, including fractional coordinates and space outside the source. Scope asynchronous renderer work to the source identity, context revision and region. Cancel superseded jobs and reject late results. Changing displays has no effect on the tiler or project data.
 
 ## Project data
 
@@ -131,4 +133,3 @@ Tile IDs are project-local. An imported PNG starts with IDs in atlas slot order.
 
 - Tools are single clicks that change extension state. They cannot paint, drag or select.
 - The inspector previews and tile browser thumbnails show artwork samples. Extension interactions and overlays use the artwork canvases listed above.
-

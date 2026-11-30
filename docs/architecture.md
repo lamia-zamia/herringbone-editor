@@ -15,7 +15,7 @@ ESLint checks import boundaries. `tsconfig.pure.json` checks the browser-indepen
 
 A tileset keeps its source atlas and each tile's original rectangle. Draft assignments describe target slots separately, and artwork edits are keyed by stable tile IDs. Rebuilding moves artwork into canonical slots and preserves existing IDs. IDs for blank tiles are never reused, including after undo.
 
-The artwork buffers hold straight RGBA8 samples. The editor reads and exports those buffers directly. Canvas displays them, including repeated instances of a source tile. The map worker computes placements from the connector assignments, seed and size without transferring edited artwork.
+The artwork buffers hold straight RGBA8 samples. The editor reads and exports those buffers directly. Canvas displays them, including repeated instances of a source tile. The map worker computes placements from the connector assignments, seed and size without transferring edited artwork. The Map viewport uses source pixels for its camera and artwork tools. Extensions can draw positioned raster layers at other resolutions in the same viewport and request data for the visible rectangle.
 
 ## Project state and recovery
 

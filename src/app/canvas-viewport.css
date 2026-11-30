@@ -31,6 +31,34 @@
   cursor: crosshair;
 }
 
+[data-source-hidden='true'] { opacity: 0; }
+
+.artwork-surface canvas[data-preview-layer] {
+  position: absolute;
+  pointer-events: none;
+  image-rendering: pixelated;
+}
+
+.artwork-source-cell {
+  stroke: white;
+  stroke-width: 1.5px;
+  filter: drop-shadow(0 0 2px #000);
+}
+
+.canvas-preview-status:not(:empty) {
+  position: absolute;
+  left: 10px;
+  bottom: 8px;
+  max-width: calc(100% - 20px);
+  padding: 3px 7px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--quiet);
+  font-size: 12px;
+  pointer-events: none;
+}
+
 .canvas-tile-background {
   position: absolute;
   pointer-events: none;
@@ -74,14 +102,6 @@
 .canvas-options input {
   margin: 0;
   accent-color: var(--accent, #35734b);
-}
-
-.canvas-overlay-limit {
-  flex: none;
-  padding: 3px 11px;
-  color: var(--quiet, #53665a);
-  font-size: 12px;
-  background: var(--surface, #fff);
 }
 
 .canvas-footer {

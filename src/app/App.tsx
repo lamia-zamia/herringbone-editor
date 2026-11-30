@@ -197,6 +197,8 @@ export function App({ extensions, menus, extensionRevision }: {
                   key={session?.id}
                   tileset={tileset}
                   editor={editor}
+                  base={base}
+                  fileName={session?.fileName ?? ''}
                   generation={generation}
                   preview={extensions.find(({ mapPreview }) => mapPreview)?.mapPreview}
                   contextRevision={extensionRevision}
