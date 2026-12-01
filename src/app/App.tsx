@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { compatibleSlots } from '../core/connectors';
 import type { DiagnosticLocation } from '../core/diagnostic';
 import { rectContains } from '../core/rgba-image';
-import { SLOT_INDICES, type SlotIndex, type Tileset } from '../core/tileset';
+import { SLOT_INDICES, type SlotIndex, type Tile, type Tileset } from '../core/tileset';
 import { inspectDraft } from '../format-stb/atlas-draft';
 import type { EditorExtension, EditorMenu } from '../extension-api/editor-extension';
 import { ArtworkToolbar } from './ArtworkToolbar';
@@ -60,6 +60,9 @@ export function App({ extensions, menus, extensionRevision }: {
   const generationTiles = analysis?.generationTiles;
   const generationCandidates = useMemo(() => config && generationTiles?.some(({ orientation }) => orientation === 'H')
     && generationTiles.some(({ orientation }) => orientation === 'V') ? { config, tiles: generationTiles } : null, [config, generationTiles]);
+  const previewExtension = extensions.find(({ mapPreview }) => mapPreview);
+  const atlasTiles = useMemo(() => previewExtension && analysis?.exportable
+    ? analysis.slots.map((slot) => (analysis.claims.get(slot) as readonly Tile[])[0] as Tile) : undefined, [analysis, previewExtension]);
   const generation = useMapGeneration(generationCandidates, mapSettings, workspaceView === 'map' && !creating);
   const candidateStatus = !generationCandidates
     ? 'Map preview needs at least one horizontal and one vertical tile with in-range connector labels.'
@@ -221,7 +224,8 @@ export function App({ extensions, menus, extensionRevision }: {
                   onShowOutlines={(value) => changeOutlines('map', value)}
                   fileName={session?.fileName ?? ''}
                   generation={generation}
-                  previewExtension={extensions.find(({ mapPreview }) => mapPreview)}
+                  previewExtension={previewExtension}
+                  atlasTiles={atlasTiles}
                   contextRevision={extensionRevision}
                   settings={mapSettings}
                   controlsTarget={workspaceControls}

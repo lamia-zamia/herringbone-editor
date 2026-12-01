@@ -2,9 +2,9 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { placedTiles } from '../core/placement';
 import type { Rect } from '../core/rgba-image';
-import type { Tileset } from '../core/tileset';
-import type { EditorExtension, MapPreviewDisplay } from '../extension-api/editor-extension';
-import type { ArtworkSurface } from './artwork';
+import type { Tile, Tileset } from '../core/tileset';
+import type { EditorExtension, MapPreviewDisplay, MapPreviewPlacementLayout } from '../extension-api/editor-extension';
+import { tileArtwork, type ArtworkSurface } from './artwork';
 import { atlasArtworkSurface } from './atlas-artwork-surface';
 import { DiagnosticList } from './DiagnosticList';
 import { previewSource } from './map-preview-source';
@@ -16,6 +16,22 @@ import { readCamera, writeCamera, type Camera, type WorkingSession } from './wor
 import { ZoomableCanvas } from './ZoomableCanvas';
 
 const maxMapZoom = 128;
+const placementSurfaces = new WeakMap<MapPreviewPlacementLayout, { tileset: Tileset; surface: ArtworkSurface }>();
+
+function placementSurface(tileset: Tileset, layout: MapPreviewPlacementLayout): ArtworkSurface {
+  const cached = placementSurfaces.get(layout);
+  if (cached?.tileset === tileset) return cached.surface;
+  const { width, height, offsetY = 0 } = layout;
+  const { shortSide } = tileset.config;
+  const surface = {
+    width, height,
+    placements: placedTiles(tileset, layout.placements).map(({ tile, x, y }) => ({
+      tile, rect: { x: x * shortSide, y: y * shortSide + offsetY, width: tile.pixels.width, height: tile.pixels.height },
+    })).filter(({ rect }) => rect.x < width && rect.y < height && rect.x + rect.width > 0 && rect.y + rect.height > 0),
+  };
+  placementSurfaces.set(layout, { tileset, surface });
+  return surface;
+}
 
 interface MapViewProps {
   tileset: Tileset;
@@ -25,6 +41,7 @@ interface MapViewProps {
   generation: ReturnType<typeof useMapGeneration>;
   settings: MapSettings;
   previewExtension?: EditorExtension;
+  atlasTiles?: readonly Tile[];
   workingSession: WorkingSession;
   showOutlines: boolean;
   onShowOutlines: (show: boolean) => void;
@@ -37,7 +54,7 @@ interface MapViewProps {
   onSelectTile: (tileId: string) => void;
 }
 
-export function MapView({ tileset, base, fileName, editor, generation, settings, previewExtension, workingSession,
+export function MapView({ tileset, base, fileName, editor, generation, settings, previewExtension, atlasTiles, workingSession,
   showOutlines, onShowOutlines, contextRevision, controlsTarget, candidateStatus, onChangeSettings, selectedTileId, highlightedTileIds, onSelectTile }: MapViewProps) {
   const Preview = previewExtension?.mapPreview;
   const [initialCamera] = useState(() => readCamera(workingSession.read(), 'mapCamera', maxMapZoom));
@@ -52,21 +69,16 @@ export function MapView({ tileset, base, fileName, editor, generation, settings,
   const sizeLimit = mapSizeLimit(shortSide);
 
   const { result, pending, error } = generation;
-  const surface = useMemo(() => {
-    if (!result) return null;
-    return {
-      width,
-      height,
-      placements: placedTiles(tileset, result.placements).map(({ tile, x, y }) => {
-        return { tile, rect: { x: x * shortSide, y: y * shortSide, width: tile.pixels.width, height: tile.pixels.height } };
-      }).filter(({ rect }) => rect.x < width && rect.y < height && rect.x + rect.width > 0 && rect.y + rect.height > 0),
-    };
-  }, [tileset, result, width, height, shortSide]);
+  const surface = useMemo(() => result ? placementSurface(tileset, { width, height, placements: result.placements }) : null,
+    [tileset, result, width, height]);
 
   const artwork = editor.artwork;
   const atlas = useMemo(() => atlasArtworkSurface(tileset, base), [tileset, base]);
   const source = useMemo(() => Preview && surface ? previewSource(surface, artwork) : null, [Preview, surface, artwork]);
   const atlasSource = useMemo(() => previewSource(atlas, artwork), [atlas, artwork]);
+  const readAtlasTiles = useMemo(() => atlasTiles && (() => ({
+    config: tileset.config, tiles: atlasTiles.map((tile) => ({ ...tile, pixels: tileArtwork(artwork, tile) })),
+  })), [atlasTiles, artwork, tileset.config]);
   const outlines = useMemo(() => {
     const forSurface = (target: ArtworkSurface | null) => tileOutlines(
       (target?.placements ?? []).map(({ tile, rect }) => ({ rect, role: tileRole(tile.id, selectedTileId, highlightedTileIds) })),
@@ -101,15 +113,24 @@ export function MapView({ tileset, base, fileName, editor, generation, settings,
 
   const viewport = (display?: MapPreviewDisplay) => {
     const atlasLayout = display?.sourceLayout === 'atlas';
-    const toolbar = <div className="map-workspace-controls">{display?.toolbar}{!atlasLayout && controls}</div>;
+    const layout = display?.sourceLayout;
+    const customLayout = layout && typeof layout === 'object' ? placementSurface(tileset, layout) : undefined;
+    const shownSurface = layout === null ? null : atlasLayout ? atlas : customLayout ?? surface;
+    const shownOutlines = customLayout ? tileOutlines(customLayout.placements.map(({ tile, rect }) => ({
+      rect, role: tileRole(tile.id, selectedTileId, highlightedTileIds),
+    })), showOutlines) : atlasLayout ? outlines.atlas : outlines.map;
+    const customControls = display?.generationControls !== undefined;
+    const toolbar = <div className="map-workspace-controls">{display?.toolbar}
+      {customControls ? <div className="map-controls">{display.generationControls}</div> : !atlasLayout && controls}
+    </div>;
     return <>
       {controlsTarget ? createPortal(toolbar, controlsTarget) : toolbar}
       <ZoomableCanvas
-        surface={atlasLayout ? atlas : surface}
+        surface={shownSurface}
         preview={display}
         editor={editor}
         label="Generated map artwork"
-        outlines={display?.readOnly ? [] : atlasLayout ? outlines.atlas : outlines.map}
+        outlines={display?.readOnly ? [] : shownOutlines}
         tileOutlineControl={display?.readOnly ? undefined : { visible: showOutlines, onChange: onShowOutlines }}
         initialCamera={initialCamera}
         maxZoom={maxMapZoom}
@@ -120,7 +141,7 @@ export function MapView({ tileset, base, fileName, editor, generation, settings,
         onPreviewPoint={Preview ? updateBrush : undefined}
         readOnly={display?.readOnly}
       />
-      {!atlasLayout && <div className="map-status" role="status">
+      {!atlasLayout && !customControls && <div className="map-status" role="status">
         {candidateStatus && <span>{candidateStatus}</span>}
         {pending && <span>Generating map…</span>}
         {error && <span>{error}</span>}
@@ -134,7 +155,8 @@ export function MapView({ tileset, base, fileName, editor, generation, settings,
 
   return (
     <div className="map-view">
-      {Preview && previewExtension ? <Preview source={source} atlasSource={atlasSource} fileName={fileName} visibleRegion={viewportState?.region ?? null}
+      {Preview && previewExtension ? <Preview source={source} atlasSource={atlasSource} readAtlasTiles={readAtlasTiles}
+        fileName={fileName} visibleRegion={viewportState?.region ?? null}
         zoom={viewportState?.zoom ?? 1} strokeActive={editor.strokeActive} readBrushPoint={readBrushPoint}
         settings={workingSession.extension(previewExtension.id)}
         contextRevision={contextRevision}>{viewport}</Preview> : viewport()}

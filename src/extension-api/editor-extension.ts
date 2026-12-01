@@ -1,8 +1,9 @@
 // eslint-disable-next-line no-restricted-imports -- The optional UI panel uses a type-only React contract.
 import type { ComponentType, ReactNode } from 'react';
 import type { Diagnostic } from '../core/diagnostic';
+import type { Placement } from '../core/placement';
 import type { Rect, RgbaImage } from '../core/rgba-image';
-import type { Tile, TilesetConfig } from '../core/tileset';
+import type { Tile, Tileset, TilesetConfig } from '../core/tileset';
 
 export type JsonValue = null | boolean | number | string | readonly JsonValue[] | { readonly [key: string]: JsonValue };
 
@@ -91,9 +92,17 @@ export interface MapPreviewLayer {
   readonly inspectPixel?: (point: { readonly x: number; readonly y: number }) => readonly PixelInspectionField[];
 }
 
+export interface MapPreviewPlacementLayout {
+  readonly width: number;
+  readonly height: number;
+  readonly placements: readonly Placement[];
+  readonly offsetY?: number;
+}
+
 export interface MapPreviewDisplay {
   readonly layers?: readonly MapPreviewLayer[];
-  readonly sourceLayout?: 'atlas';
+  readonly sourceLayout?: 'atlas' | MapPreviewPlacementLayout | null;
+  readonly generationControls?: ReactNode;
   readonly readOnly?: boolean;
   readonly toolbar?: ReactNode;
   readonly canvasControls?: ReactNode;
@@ -104,6 +113,7 @@ export interface MapPreviewDisplay {
 export interface MapPreviewProps {
   readonly source: MapPreviewSource | null;
   readonly atlasSource: MapPreviewSource;
+  readonly readAtlasTiles?: () => Pick<Tileset, 'config' | 'tiles'>;
   readonly fileName: string;
   readonly settings: ExtensionUiSettings;
   readonly visibleRegion: Rect | null;

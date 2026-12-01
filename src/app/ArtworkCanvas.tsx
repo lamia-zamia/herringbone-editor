@@ -177,6 +177,13 @@ export function ArtworkCanvas({ surface, editor, layers, sourceHighlight, readOn
       rectanglePath(selection.rect, rect.x, rect.y),
     ).join('');
   }, [surface, selection, readOnly]);
+  const brushTile = !readOnly && layers && editor.strokeActive && sourceHighlight && findPlacement(sourceHighlight);
+  let brushFill = 'none';
+  if (brushTile && sourceHighlight) {
+    const image = tileArtwork(artwork, brushTile.tile);
+    const sample = readColour(image.pixels, pixelOffset(image, localPoint(sourceHighlight, brushTile.rect)));
+    brushFill = '#' + sample.toString(16).padStart(8, '0');
+  }
 
   const updateGesture = (active: Gesture, point: PixelPoint) => {
     const { placement: { tile, rect }, anchor } = active;
@@ -269,7 +276,7 @@ export function ArtworkCanvas({ surface, editor, layers, sourceHighlight, readOn
             <path key={index} d={path} fill={fill ? colour : 'none'} stroke={fill ? 'none' : colour}
               strokeWidth={lineWidth} vectorEffect="non-scaling-stroke" />
           ))}
-          {sourceHighlight && <path className="artwork-source-cell" fill="none" vectorEffect="non-scaling-stroke"
+          {sourceHighlight && <path className="artwork-source-cell" fill={brushFill} vectorEffect="non-scaling-stroke"
             d={rectanglePath({ ...sourceHighlight, width: 1, height: 1 })} />}
           {selectionPath && <path className="artwork-selection" d={selectionPath} fill="none" vectorEffect="non-scaling-stroke" />}
         </svg>

@@ -4,7 +4,7 @@ import { tileDimensions, validateConfig, type Tileset } from '../core/tileset';
 import type { MapSize } from './generate-map';
 
 /** Copies each placed tile's samples unchanged, clipped at the map edges. Pixels no tile covers stay 0. */
-export function renderMap(tileset: Tileset, placements: readonly Placement[], size: MapSize): RgbaImage {
+export function renderMap(tileset: Pick<Tileset, 'config' | 'tiles'>, placements: readonly Placement[], size: MapSize): RgbaImage {
   if (!size || !imageDimensionsFitBudget(size.width, size.height)) {
     throw new RangeError('The map dimensions are outside the image budget.');
   }
