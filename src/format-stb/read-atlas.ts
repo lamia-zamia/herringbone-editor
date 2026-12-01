@@ -31,7 +31,7 @@ export function importAtlasPng(bytes: Uint8Array): AtlasReadResult {
       tileset: null,
       diagnostics: [error instanceof PngResourceLimitError
         ? errorDiagnostic('png.resource-limit', error.message)
-        : errorDiagnostic('png.unreadable', `Not a readable PNG: ${describeError(error)}`)],
+        : errorDiagnostic('png.unreadable', `The editor could not read this atlas as a PNG. ${describeError(error)}`)],
     };
   }
   return readAtlas(image);
@@ -71,7 +71,7 @@ export function inspectAtlasImage(image: RgbaImage): AtlasStructure {
   }
   const slotCount = atlasSlotCount(layout);
   if (slotCount > MAX_TILE_COUNT) {
-    return failure('layout.slot-limit', `The atlas layout has ${slotCount} slots. The limit is ${MAX_TILE_COUNT}.`);
+    return failure('layout.slot-limit', `The atlas layout has ${slotCount} slots. The editor limit is ${MAX_TILE_COUNT}.`);
   }
   const diagnostics: Diagnostic[] = [];
   if (image.width > minimumWidth || image.height > minimumHeight) {

@@ -115,7 +115,7 @@ export function validateConfig(config: unknown): Diagnostic[] {
       for (const [family, count] of labelCounts.entries()) {
         if (!integerInRange(count, 1, MAX_LABEL_COUNT)) {
           report('config.label-count', typeof count === 'number'
-            ? `Family ${family} has ${count} labels; the supported range is 1–${MAX_LABEL_COUNT}.`
+            ? `Family ${family} has ${count} labels. The editor supports 1–${MAX_LABEL_COUNT} labels per family.`
             : `Family ${family} must have a numeric label count from 1 to ${MAX_LABEL_COUNT}.`);
         }
       }

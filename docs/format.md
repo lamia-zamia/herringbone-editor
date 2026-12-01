@@ -98,7 +98,7 @@ STB's loader rejects only these:
 - `C0…C3` above 32
 - an image smaller than the computed layout
 
-It does not check zero counts, or `C4`/`C5` in edge mode. The editor's domain is stricter:
+It does not check zero counts, or `C4`/`C5` in edge mode. The following limits describe the editor's supported representation and resource budget:
 
 - every count from 1 to 32
 - variations from 1 to 64

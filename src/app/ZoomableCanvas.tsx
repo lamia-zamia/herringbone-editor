@@ -10,7 +10,7 @@ import './canvas-viewport.css';
 const MAX_DISPLAY_SIDE = 16384;
 const MIN_ZOOM = 1 / 32;
 const MAX_ZOOM = 64;
-const ZOOM_STEPS: readonly number[] = [MIN_ZOOM, 1 / 16, 1 / 8, 1 / 4, 1 / 3, 1 / 2, 2 / 3, 1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, MAX_ZOOM];
+const ZOOM_STEPS: readonly number[] = [MIN_ZOOM, 1 / 16, 1 / 8, 1 / 4, 1 / 3, 1 / 2, 2 / 3, 1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, MAX_ZOOM, 96, 128];
 
 interface ZoomableCanvasProps {
   surface: ArtworkSurface | null;
@@ -26,6 +26,7 @@ interface ZoomableCanvasProps {
   onInspectPoint?: (point: PixelPoint) => void;
   focusPoint?: PixelPoint;
   initialCamera?: Camera | null;
+  maxZoom?: number;
   onCameraChange?: (camera: Camera | null) => void;
   onVisibleRegion?: (region: Rect, zoom: number) => void;
   onPreviewPoint?: (point: PixelPoint) => void;
@@ -38,7 +39,7 @@ interface PanGesture {
 }
 
 export function ZoomableCanvas({
-  surface, editor, preview, outlines, tileOutlineControl, label, idleReadout, readOnly = false, tileCheckerboard = false, onInspect, onInspectPoint, focusPoint, onVisibleRegion, onPreviewPoint, initialCamera = null, onCameraChange,
+  surface, editor, preview, outlines, tileOutlineControl, label, idleReadout, readOnly = false, tileCheckerboard = false, onInspect, onInspectPoint, focusPoint, onVisibleRegion, onPreviewPoint, initialCamera = null, onCameraChange, maxZoom: zoomLimit,
 }: ZoomableCanvasProps) {
   const viewport = useRef<HTMLDivElement>(null);
   const spaceHeld = useRef(false);
@@ -79,7 +80,7 @@ export function ZoomableCanvas({
     x: (size.width + leftInset - rightInset) / 2,
     y: (size.height + topInset - bottomInset) / 2,
   };
-  const maxZoom = Math.min(MAX_ZOOM, MAX_DISPLAY_SIDE / Math.max(width, height));
+  const maxZoom = zoomLimit ?? Math.min(MAX_ZOOM, MAX_DISPLAY_SIDE / Math.max(width, height));
   if (lastFocus !== focusPoint) {
     setLastFocus(focusPoint);
     if (focusPoint) {
@@ -216,11 +217,8 @@ export function ZoomableCanvas({
       return;
     }
 
-    if (!(event.target instanceof HTMLCanvasElement)) {
-      if (primary && preview && (readOnly || editor.tool === 'inspect')) setPicked(viewportPoint(event));
-      return;
-    }
-    if (primary && readOnly && preview) setPicked(viewportPoint(event));
+    if (primary && preview && (readOnly || editor.tool === 'inspect')) setPicked(viewportPoint(event));
+    if (!(event.target instanceof HTMLCanvasElement)) return;
     const inspect = primary && !event.altKey && onInspectPoint && (readOnly || editor.tool === 'inspect');
     if (inspect) {
       const point = sourcePixel(pointerPosition(event.target, event));

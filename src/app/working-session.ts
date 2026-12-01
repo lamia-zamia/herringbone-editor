@@ -102,11 +102,11 @@ export interface Camera {
   readonly center: PixelPoint;
 }
 
-export function readCamera(fields: Readonly<Record<string, unknown>>, key: string): Camera | null {
+export function readCamera(fields: Readonly<Record<string, unknown>>, key: string, maxZoom = 64): Camera | null {
   const camera = fields[key];
   if (!isSettingsRecord(camera) || !isSettingsRecord(camera.center)) return null;
   const { zoom, center: { x, y } } = camera;
-  return typeof zoom === 'number' && zoom > 0 && zoom <= 64 && typeof x === 'number' && typeof y === 'number'
+  return typeof zoom === 'number' && zoom > 0 && zoom <= maxZoom && typeof x === 'number' && typeof y === 'number'
     && Math.abs(x) <= 1e9 && Math.abs(y) <= 1e9 ? { zoom, center: { x, y } } : null;
 }
 

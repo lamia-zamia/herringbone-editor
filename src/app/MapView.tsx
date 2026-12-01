@@ -15,6 +15,8 @@ import type { useMapGeneration } from './useMapGeneration';
 import { readCamera, writeCamera, type Camera, type WorkingSession } from './working-session';
 import { ZoomableCanvas } from './ZoomableCanvas';
 
+const maxMapZoom = 128;
+
 interface MapViewProps {
   tileset: Tileset;
   base: Tileset;
@@ -38,7 +40,7 @@ interface MapViewProps {
 export function MapView({ tileset, base, fileName, editor, generation, settings, previewExtension, workingSession,
   showOutlines, onShowOutlines, contextRevision, controlsTarget, candidateStatus, onChangeSettings, selectedTileId, highlightedTileIds, onSelectTile }: MapViewProps) {
   const Preview = previewExtension?.mapPreview;
-  const [initialCamera] = useState(() => readCamera(workingSession.read(), 'mapCamera'));
+  const [initialCamera] = useState(() => readCamera(workingSession.read(), 'mapCamera', maxMapZoom));
   const updateCamera = useCallback((camera: Camera | null) => writeCamera(workingSession, 'mapCamera', camera), [workingSession]);
   const [viewportState, setViewportState] = useState<{ region: Rect; zoom: number }>();
   const updateViewport = useCallback((region: Rect, zoom: number) => setViewportState({ region, zoom }), []);
@@ -110,6 +112,7 @@ export function MapView({ tileset, base, fileName, editor, generation, settings,
         outlines={display?.readOnly ? [] : atlasLayout ? outlines.atlas : outlines.map}
         tileOutlineControl={display?.readOnly ? undefined : { visible: showOutlines, onChange: onShowOutlines }}
         initialCamera={initialCamera}
+        maxZoom={maxMapZoom}
         onCameraChange={updateCamera}
         idleReadout={display?.readOnly ? 'External preview' : 'Click a tile to inspect its source'}
         onInspect={({ tile }) => onSelectTile(tile.id)}
