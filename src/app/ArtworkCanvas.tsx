@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, type PointerEvent } from 'react';
 import { blitImage, rectContains, type Rect, type RgbaImage } from '../core/rgba-image';
-import type { MapPreviewLayer, OverlayMark } from '../extension-api/editor-extension';
+import type { ArtworkPreviewLayer, OverlayMark } from '../extension-api/editor-extension';
 import { pixelOffset, readColour, tileArtwork, type Artwork, type ArtworkPlacement, type ArtworkSurface, type PixelPoint } from './artwork';
 import { context2d, displayImageData } from './paint-image';
 import { PreviewLayerCanvas } from './PreviewLayerCanvas';
@@ -15,8 +15,10 @@ export interface Outline {
 
 interface ArtworkCanvasProps {
   readonly surface: ArtworkSurface;
+  readonly viewSize?: Pick<ArtworkSurface, 'width' | 'height'>;
   readonly editor: ArtworkEditor;
-  readonly layers?: readonly MapPreviewLayer[];
+  readonly keepSource?: boolean;
+  readonly layers?: readonly ArtworkPreviewLayer[];
   readonly sourceHighlight?: PixelPoint;
   readonly readOnly?: boolean;
   readonly zoom: number;
@@ -115,9 +117,16 @@ function selectionRect(anchor: PixelPoint, point: PixelPoint, bounds: Rect): Rec
   return { x: Math.min(anchor.x, x), y: Math.min(anchor.y, y), width: Math.abs(anchor.x - x) + 1, height: Math.abs(anchor.y - y) + 1 };
 }
 
-function drawArtwork(canvas: HTMLCanvasElement, surface: ArtworkSurface, artwork: Artwork, previous: Artwork | null): void {
+function drawArtwork(canvas: HTMLCanvasElement, surface: ArtworkSurface, artwork: Artwork, previous: Artwork | null, guidesOnly: boolean): void {
   const context = context2d(canvas);
   const { background, width, height, placements } = surface;
+  if (guidesOnly && background) {
+    context.putImageData(displayImageData(background), 0, 0);
+    for (const { x, y, width, height } of [...(surface.clearedAreas ?? []), ...placements.map(({ rect }) => rect)]) {
+      context.clearRect(x, y, width, height);
+    }
+    return;
+  }
   const changes = previous && !background && placements.length >= BATCH_DRAW_THRESHOLD
     ? placements.filter(({ tile }) => tileArtwork(artwork, tile) !== tileArtwork(previous, tile))
     : null;
@@ -151,9 +160,9 @@ function drawArtwork(canvas: HTMLCanvasElement, surface: ArtworkSurface, artwork
   }
 }
 
-export function ArtworkCanvas({ surface, editor, layers, sourceHighlight, readOnly, zoom, label, paths, findPlacement, onInspect, onPickPixel }: ArtworkCanvasProps) {
+export function ArtworkCanvas({ surface, viewSize, editor, layers, keepSource, sourceHighlight, readOnly, zoom, label, paths, findPlacement, onInspect, onPickPixel }: ArtworkCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const lastDraw = useRef<{ surface: ArtworkSurface; artwork: Artwork } | null>(null);
+  const lastDraw = useRef<{ surface: ArtworkSurface; artwork: Artwork; guidesOnly: boolean } | null>(null);
   const gesture = useRef<Gesture | null>(null);
   const { artwork, colour, secondaryColour, tool, dispatch, selection, setPaintColour, rememberPaintColour, extensionHost } = editor;
   const { width, height } = surface;
@@ -164,12 +173,18 @@ export function ArtworkCanvas({ surface, editor, layers, sourceHighlight, readOn
     if (active && active.tool !== 'select') dispatch({ type: 'finish' });
   }, [dispatch, surface]);
 
+  const guidesOnly = Boolean(keepSource && layers !== undefined);
   useLayoutEffect(() => {
     if (!canvasRef.current) return;
     const previous = lastDraw.current;
-    drawArtwork(canvasRef.current, surface, artwork, previous?.surface === surface ? previous.artwork : null);
-    lastDraw.current = { surface, artwork };
-  }, [surface, artwork]);
+    if (guidesOnly && previous?.surface === surface && previous.guidesOnly) return;
+    drawArtwork(canvasRef.current, surface, artwork, previous?.surface === surface && !previous.guidesOnly ? previous.artwork : null, guidesOnly);
+    lastDraw.current = { surface, artwork, guidesOnly };
+  }, [surface, artwork, guidesOnly]);
+  const previewClip = useMemo(() => guidesOnly && surface.placements.length > 0
+    ? 'path("' + surface.placements.map(({ rect }) =>
+      rectanglePath({ x: rect.x * zoom, y: rect.y * zoom, width: rect.width * zoom, height: rect.height * zoom })).join('') + '")'
+    : undefined, [guidesOnly, surface, zoom]);
 
   const selectionPath = useMemo(() => {
     if (!selection || readOnly) return '';
@@ -253,7 +268,7 @@ export function ArtworkCanvas({ surface, editor, layers, sourceHighlight, readOn
         width={width}
         height={height}
         className="pixel-canvas"
-        data-source-hidden={layers !== undefined}
+        data-source-hidden={layers !== undefined && !keepSource}
         role="img"
         aria-label={label}
         onPointerDown={start}
@@ -269,9 +284,12 @@ export function ArtworkCanvas({ surface, editor, layers, sourceHighlight, readOn
         onLostPointerCapture={(event) => stop(event, false)}
         onContextMenu={(event) => event.preventDefault()}
       />
-      {layers?.map((layer) => <PreviewLayerCanvas key={layer.bounds.x + ':' + layer.bounds.y} layer={layer} zoom={zoom} />)}
+      {layers && <div className="artwork-preview-layers" style={{ clipPath: previewClip }}>
+        {layers.map((layer) => <PreviewLayerCanvas key={layer.bounds.x + ':' + layer.bounds.y} layer={layer} zoom={zoom} />)}
+      </div>}
       {(paths.length > 0 || selectionPath || sourceHighlight) && (
-        <svg className="artwork-overlays" aria-hidden="true" viewBox={`0 0 ${width} ${height}`}>
+        <svg className="artwork-overlays" aria-hidden="true" viewBox={`0 0 ${viewSize?.width ?? width} ${viewSize?.height ?? height}`}
+          style={viewSize && { width: viewSize.width * zoom, height: viewSize.height * zoom }}>
           {paths.map(({ colour, lineWidth, fill, path }, index) => (
             <path key={index} d={path} fill={fill ? colour : 'none'} stroke={fill ? 'none' : colour}
               strokeWidth={lineWidth} vectorEffect="non-scaling-stroke" />

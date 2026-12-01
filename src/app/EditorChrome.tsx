@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { EditorMenu } from '../extension-api/editor-extension';
 import { Icon } from './Icon';
-import { THEMES, WORKSPACES, WORKSPACE_DETAILS, type Dock, type Theme, type WorkspaceView } from './editor-preferences';
+import { THEMES, type Dock, type Theme, type WorkspaceView } from './editor-preferences';
 import { errorText } from './extension-host';
 import type { ArtworkEditor } from './useArtworkEditor';
 import { usePopoverDismissal } from './usePopoverDismissal';
@@ -17,6 +17,7 @@ interface EditorChromeProps {
   canExport: boolean;
   canRestore: boolean;
   workspace: WorkspaceView;
+  workspaces: readonly { key: WorkspaceView; label: string }[];
   theme: Theme;
   docks: Record<Dock, boolean>;
   editor: ArtworkEditor;
@@ -33,7 +34,7 @@ interface EditorChromeProps {
 }
 
 export function EditorChrome({
-  fileName, hasDocument, dirty, canSave, canExport, canRestore, workspace, theme, docks, editor, menus,
+  fileName, hasDocument, dirty, canSave, canExport, canRestore, workspace, workspaces, theme, docks, editor, menus,
   onOpen, onNew, onSave, onExport, onRestore, onWorkspace, onTheme, onToggleDock, onMenuError,
 }: EditorChromeProps) {
   const id = useId();
@@ -153,9 +154,9 @@ export function EditorChrome({
       </nav>
       <nav className="editor-workspaces" aria-label="Workspace">
         <div className="workspace-switcher">
-          {WORKSPACES.map((key) => (
+          {workspaces.map(({ key, label }) => (
             <button key={key} type="button" disabled={!hasDocument} aria-current={key === workspace ? 'page' : undefined}
-              onClick={() => { setOpenMenu(null); onWorkspace(key); }}>{WORKSPACE_DETAILS[key].label}</button>
+              onClick={() => { setOpenMenu(null); onWorkspace(key); }}>{label}</button>
           ))}
         </div>
       </nav>

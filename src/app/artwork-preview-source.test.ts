@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { Tile } from '../core/tileset';
-import { previewSource } from './map-preview-source';
+import { previewSource } from './artwork-preview-source';
 
 it('reports edits in each visible placement, including clipped tiles and undo', () => {
   const atlasBounds = { x: 0, y: 0, width: 4, height: 2 };

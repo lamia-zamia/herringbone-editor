@@ -5,12 +5,14 @@ import { neighbourChoices, neighbourPositions, type NeighbourPosition } from '..
 import { rectContains, type Rect } from '../core/rgba-image';
 import { tileDimensions, type Tile, type Tileset } from '../core/tileset';
 import { validatePlacements } from '../core/validate-placements';
+import { ArtworkPreview } from './ArtworkPreview';
 import { tileArtwork } from './artwork';
 import { DiagnosticList } from './DiagnosticList';
 import { PixelCanvas } from './PixelCanvas';
 import { TileGrid } from './TileGrid';
 import { tileOutlines, type OutlineRole } from './tile-outlines';
 import type { ArtworkEditor } from './useArtworkEditor';
+import { isSettingsRecord, readCamera, type WorkingSession } from './working-session';
 import { ZoomableCanvas } from './ZoomableCanvas';
 
 interface NeighbourViewProps {
@@ -18,6 +20,7 @@ interface NeighbourViewProps {
   editor: ArtworkEditor;
   tile: Tile;
   generationTiles: readonly Tile[] | undefined;
+  workingSession: WorkingSession;
   inspectorTarget?: HTMLElement | null;
 }
 
@@ -42,12 +45,35 @@ function location(rect: Rect, centre: Rect): string {
   }
 }
 
-export function NeighbourView({ tileset, tile, editor, generationTiles, inspectorTarget }: NeighbourViewProps) {
+export function NeighbourView({ tileset, tile, editor, generationTiles, workingSession, inspectorTarget }: NeighbourViewProps) {
   const { mode, shortSide } = tileset.config;
   const positions = useMemo(() => neighbourPositions(mode, tile.orientation), [mode, tile.orientation]);
   const options = useMemo(() => neighbourChoices(tileset, tile, positions), [tileset, tile, positions]);
-  const [choices, setChoices] = useState<Readonly<Record<string, string>>>({});
-  const [selectedPosition, setSelectedPosition] = useState('');
+  const [initial] = useState(() => {
+    const saved = workingSession.read();
+    const sameTile = saved.seamTile === tile.id;
+    const assignments = saved.seamChoices;
+    const validChoices = sameTile && isSettingsRecord(assignments)
+      ? Object.fromEntries(Object.entries(assignments).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
+      : {};
+    return {
+      choices: validChoices,
+      position: sameTile && typeof saved.seamPosition === 'string' ? saved.seamPosition : '',
+      camera: saved.seamCameraTile === tile.id ? readCamera(saved, 'seamCamera') : null,
+    };
+  });
+  const [choices, setChoices] = useState(initial.choices);
+  const [selectedPosition, setSelectedPosition] = useState(initial.position);
+  const selectPosition = (position: string) => {
+    workingSession.write({ seamTile: tile.id, seamPosition: position, seamChoices: choices });
+    setSelectedPosition(position);
+  };
+  const selectNeighbour = (position: string, id: string) => {
+    const next = { ...choices, [position]: id };
+    workingSession.write({ seamTile: tile.id, seamPosition: selectedPosition, seamChoices: next });
+    setChoices(next);
+  };
+
   const [showOutlines, setShowOutlines] = useState(true);
 
   const context = useMemo(() => {
@@ -124,7 +150,7 @@ export function NeighbourView({ tileset, tile, editor, generationTiles, inspecto
       </div>
       <label className="seam-position">
         Position
-        <select value={active.key} onChange={(event) => setSelectedPosition(event.target.value)}>
+        <select value={active.key} onChange={(event) => selectPosition(event.target.value)}>
           {context.neighbours.map(({ key, position, rect }) => (
             <option key={key} value={key}>
               {location(rect, context.centre)} · {position.orientation} ({position.x}, {position.y})
@@ -143,7 +169,7 @@ export function NeighbourView({ tileset, tile, editor, generationTiles, inspecto
             <TileGrid key={active.key} tiles={tiles} artwork={editor.artwork}
               rangeLabel={label + ' tile range'}
               roleOf={(candidate) => candidate.id === active.tile?.id ? 'highlighted' : 'plain'}
-              onSelect={(candidate) => setChoices((previous) => ({ ...previous, [active.key]: candidate.id }))} />
+              onSelect={(candidate) => selectNeighbour(active.key, candidate.id)} />
           </section>
         ))
       ) : (
@@ -154,19 +180,25 @@ export function NeighbourView({ tileset, tile, editor, generationTiles, inspecto
 
   return (
     <div className="neighbour-view">
-      <ZoomableCanvas
+      <ArtworkPreview surface={context.surface} editor={editor}>{(_display, viewport) => <ZoomableCanvas
+        {...viewport}
         surface={context.surface}
         editor={editor}
         label="Seam context artwork"
         outlines={outlines}
+        initialCamera={initial.camera}
+        onCameraChange={(camera) => workingSession.write({
+          seamCameraTile: tile.id,
+          seamCamera: camera && { zoom: camera.zoom, center: { ...camera.center } },
+        })}
         tileCheckerboard
         tileOutlineControl={{ visible: showOutlines, onChange: setShowOutlines }}
         idleReadout={idleReadout}
         onInspectPoint={({ x, y }) => {
           const neighbour = context.neighbours.find(({ rect }) => rectContains(rect, x, y));
-          if (neighbour) setSelectedPosition(neighbour.key);
+          if (neighbour) selectPosition(neighbour.key);
         }}
-      />
+      />}</ArtworkPreview>
       {inspectorTarget ? createPortal(inspector, inspectorTarget)
         : inspectorTarget === undefined && <div className="seam-inspector-inline">{inspector}</div>}
     </div>

@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef } from 'react';
-import type { MapPreviewLayer } from '../extension-api/editor-extension';
+import type { ArtworkPreviewLayer } from '../extension-api/editor-extension';
 import { context2d, displayImageData } from './paint-image';
 
-export function PreviewLayerCanvas({ layer: { image, bounds }, zoom }: { layer: MapPreviewLayer; zoom: number }) {
+export function PreviewLayerCanvas({ layer: { image, bounds }, zoom }: { layer: ArtworkPreviewLayer; zoom: number }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   useLayoutEffect(() => {
     if (canvas.current) context2d(canvas.current).putImageData(displayImageData(image), 0, 0);

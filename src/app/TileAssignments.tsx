@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { Tile } from '../core/tileset';
 import type { AtlasDraft, AtlasDraftAnalysis } from '../format-stb/atlas-draft';
 import { atlasSlotId } from '../format-stb/layout';
-import { AuthoringChoice, describeSlot } from './AuthoringIssues';
+import { AtlasChoice, describeSlot } from './AtlasIssues';
 
 interface TileAssignmentsProps {
   readonly tile: Tile;
@@ -23,7 +23,7 @@ export function TileAssignments({ tile, draft, analysis, onChange, onSwapArtwork
 
   return (
     <section className="tile-assignment-details" aria-label="Atlas assignment">
-      <p className={conflicting ? 'authoring-conflict-text' : 'muted'}>
+      <p className={conflicting ? 'atlas-layout-conflict-text' : 'muted'}>
         {destination ? 'Target slot ' + atlasSlotId(destination) : 'No valid target slot'}
         {conflicting && ` · ${claimants?.length} claims`}
       </p>
@@ -40,11 +40,11 @@ export function TileAssignments({ tile, draft, analysis, onChange, onSwapArtwork
               </label>
             </div>
             {emptySlots.length > 0 && (
-              <AuthoringChoice label="Assign to empty slot" values={emptySlots} valueFor={atlasSlotId} labelFor={describeSlot}
+              <AtlasChoice label="Assign to empty slot" values={emptySlots} valueFor={atlasSlotId} labelFor={describeSlot}
                 onChoose={({ labels, variantX, variantY }) => onChange({ ...tile, labels, variantX, variantY })} />
             )}
             {others.length > 0 && (
-              <AuthoringChoice label="Swap artwork with" values={others} valueFor={({ id }) => id} labelFor={({ id }) => id}
+              <AtlasChoice label="Swap artwork with" values={others} valueFor={({ id }) => id} labelFor={({ id }) => id}
                 onChoose={onSwapArtwork} />
             )}
             <button type="button" onClick={onRemove}>Remove tile from draft</button>

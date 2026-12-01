@@ -1,9 +1,9 @@
 import { blitImage, type Rect, type RgbaImage } from '../core/rgba-image';
-import type { MapPreviewArtworkChange, MapPreviewSource } from '../extension-api/editor-extension';
+import type { ArtworkPreviewChange, ArtworkPreviewSource } from '../extension-api/editor-extension';
 import { tileArtwork, type Artwork, type ArtworkPlacement, type ArtworkSurface } from './artwork';
 
-const snapshots = new WeakMap<MapPreviewSource, { surface: ArtworkSurface; artwork: Artwork }>();
-const layouts = new WeakMap<ArtworkSurface, { version: symbol; byTile?: Map<string, ArtworkPlacement[]> }>();
+const snapshots = new WeakMap<ArtworkPreviewSource, { surface: ArtworkSurface; artwork: Artwork }>();
+const layouts = new WeakMap<ArtworkSurface, { version: symbol; byTile?: Map<string, ArtworkPlacement[]>; isolatedAreas?: readonly Rect[] }>();
 
 function changedBounds(previous: RgbaImage, current: RgbaImage): Rect | undefined {
   if (previous === current) return;
@@ -25,17 +25,18 @@ function changedBounds(previous: RgbaImage, current: RgbaImage): Rect | undefine
   if (left < right) return { x: left, y: top, width: right - left, height: bottom - top };
 }
 
-export function previewSource(surface: ArtworkSurface, artwork: Artwork): MapPreviewSource {
+export function previewSource(surface: ArtworkSurface, artwork: Artwork, isolate = false): ArtworkPreviewSource {
   const { width, height, background, clearedAreas, placements } = surface;
   const layout = layouts.get(surface) ?? { version: Symbol() };
   layouts.set(surface, layout);
   let image: RgbaImage | undefined;
-  const source: MapPreviewSource = {
+  const source: ArtworkPreviewSource = {
     width, height,
     layoutVersion: layout.version,
+    isolatedAreas: isolate ? layout.isolatedAreas ??= placements.map(({ rect }) => rect) : undefined,
     readPixels() {
       if (image) return image;
-      const pixels = background?.pixels.slice() ?? new Uint8Array(width * height * 4);
+      const pixels = (isolate ? undefined : background?.pixels.slice()) ?? new Uint8Array(width * height * 4);
       for (const rect of clearedAreas ?? []) {
         for (let y = rect.y; y < rect.y + rect.height; y++) {
           pixels.fill(0, (y * width + rect.x) * 4, (y * width + rect.x + rect.width) * 4);
@@ -59,7 +60,7 @@ export function previewSource(surface: ArtworkSurface, artwork: Artwork): MapPre
         }
         layout.byTile = byTile;
       }
-      const changes: MapPreviewArtworkChange[] = [];
+      const changes: ArtworkPreviewChange[] = [];
       for (const tileId of new Set([...before.artwork.keys(), ...artwork.keys()])) {
         if (before.artwork.get(tileId) === artwork.get(tileId)) continue;
         const instances = byTile.get(tileId);

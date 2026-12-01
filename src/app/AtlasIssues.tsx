@@ -10,13 +10,13 @@ const CHOICE_PAGE_SIZE = 64;
 export const describeSlot = (slot: AtlasSlot) =>
   `${atlasSlotId(slot)} · labels ${slot.labels.join(' ')} · variant ${slot.variantX}, ${slot.variantY}`;
 
-interface AuthoringIssueListProps {
+interface AtlasIssueListProps {
   readonly analysis: AtlasDraftAnalysis;
   readonly onInspectSlot: (slot: AtlasSlot) => void;
   readonly onInspectTile: (id: string) => void;
 }
 
-export function AuthoringIssueList({ analysis, onInspectSlot, onInspectTile }: AuthoringIssueListProps) {
+export function AtlasIssueList({ analysis, onInspectSlot, onInspectTile }: AtlasIssueListProps) {
   const { tileErrors, conflicts, missing, diagnostics, claims } = analysis;
   const [page, setPage] = useState(0);
   const issueCount = tileErrors.size + conflicts.length + missing.length;
@@ -31,10 +31,9 @@ export function AuthoringIssueList({ analysis, onInspectSlot, onInspectTile }: A
 
   return (
     <section aria-label="Layout issues">
-      <h3>Layout issues</h3>
       {diagnostics.length > 0 && <DiagnosticList diagnostics={diagnostics} />}
       {(invalid.length > 0 || conflicting.length > 0 || empty.length > 0) && (
-        <ul className="authoring-issue-list">
+        <ul className="atlas-layout-issue-list">
           {invalid.map((id) => (
             <li key={id}><button type="button" onClick={() => onInspectTile(id)}><strong>{id}</strong> Invalid assignment</button></li>
           ))}
@@ -53,7 +52,7 @@ export function AuthoringIssueList({ analysis, onInspectSlot, onInspectTile }: A
         </ul>
       )}
       {pageCount > 1 && (
-        <label className="authoring-range">Issue range
+        <label className="atlas-layout-range">Issue range
           <select value={shownPage} onChange={(event) => setPage(Number(event.target.value))}>
             {Array.from({ length: pageCount }, (_, index) => (
               <option key={index} value={index}>{index * ISSUE_PAGE_SIZE + 1}–{Math.min((index + 1) * ISSUE_PAGE_SIZE, issueCount)}</option>
@@ -65,7 +64,7 @@ export function AuthoringIssueList({ analysis, onInspectSlot, onInspectTile }: A
   );
 }
 
-interface AuthoringSlotDetailsProps {
+interface AtlasSlotDetailsProps {
   readonly slot: AtlasSlot;
   readonly claimants: readonly Tile[];
   readonly selectedTile: Tile | undefined;
@@ -76,28 +75,28 @@ interface AuthoringSlotDetailsProps {
   readonly onRebuild: () => void;
 }
 
-export function AuthoringSlotDetails({
+export function AtlasSlotDetails({
   slot, claimants, selectedTile, missing, canRebuild, onSelectTile, onAssign, onRebuild,
-}: AuthoringSlotDetailsProps) {
+}: AtlasSlotDetailsProps) {
   const conflict = claimants.length > 1;
   const movable = selectedTile?.orientation === slot.orientation;
   const destinations = conflict && claimants.some(({ id }) => id === selectedTile?.id)
     ? missing.filter(({ orientation }) => orientation === slot.orientation) : [];
   return (
-    <section className="authoring-repair" aria-label={conflict ? 'Conflicting atlas slot' : 'Empty atlas slot'}>
+    <section className="atlas-layout-repair" aria-label={conflict ? 'Conflicting atlas slot' : 'Empty atlas slot'}>
       <h3>{conflict ? 'Conflicting atlas slot' : 'Empty atlas slot'}</h3>
       <p className="muted">{describeSlot(slot)}</p>
       {conflict ? (
         <>
-          <AuthoringChoice label="Tiles claiming this slot" values={claimants}
+          <AtlasChoice label="Tiles claiming this slot" values={claimants}
             valueFor={({ id }) => id} labelFor={({ id }) => id} onChoose={({ id }) => onSelectTile(id)} />
           {destinations.length > 0 && (
-            <AuthoringChoice label={`Move ${selectedTile?.id} to an empty slot`} values={destinations}
+            <AtlasChoice label={`Move ${selectedTile?.id} to an empty slot`} values={destinations}
               valueFor={atlasSlotId} labelFor={describeSlot} onChoose={onAssign} />
           )}
         </>
       ) : (
-        <div className="authoring-repair-actions">
+        <div className="atlas-layout-repair-actions">
           {movable && <button type="button" onClick={() => onAssign(slot)}>Move {selectedTile.id} here</button>}
           {canRebuild && (
             <button type="button" onClick={onRebuild} title="Rebuilds the source atlas">
@@ -111,7 +110,7 @@ export function AuthoringSlotDetails({
   );
 }
 
-interface AuthoringChoiceProps<Value> {
+interface AtlasChoiceProps<Value> {
   readonly label: string;
   readonly values: readonly Value[];
   readonly valueFor: (value: Value) => string;
@@ -119,14 +118,14 @@ interface AuthoringChoiceProps<Value> {
   readonly onChoose: (value: Value) => void;
 }
 
-export function AuthoringChoice<Value>({ label, values, valueFor, labelFor, onChoose }: AuthoringChoiceProps<Value>) {
+export function AtlasChoice<Value>({ label, values, valueFor, labelFor, onChoose }: AtlasChoiceProps<Value>) {
   const [page, setPage] = useState(0);
   const pages = Math.ceil(values.length / CHOICE_PAGE_SIZE);
   const shownPage = Math.max(0, Math.min(page, pages - 1));
   const first = shownPage * CHOICE_PAGE_SIZE;
   const options = values.slice(first, first + CHOICE_PAGE_SIZE);
   return (
-    <div className="authoring-choice">
+    <div className="atlas-layout-choice">
       <label>{label}
         <select value="" onChange={(event) => {
           const chosen = options.find((option) => valueFor(option) === event.target.value);
@@ -137,7 +136,7 @@ export function AuthoringChoice<Value>({ label, values, valueFor, labelFor, onCh
         </select>
       </label>
       {pages > 1 && (
-        <label className="authoring-range">{label} range
+        <label className="atlas-layout-range">{label} range
           <select value={shownPage} onChange={(event) => setPage(Number(event.target.value))}>
             {Array.from({ length: pages }, (_, index) => (
               <option key={index} value={index}>{index * CHOICE_PAGE_SIZE + 1}–{Math.min((index + 1) * CHOICE_PAGE_SIZE, values.length)}</option>

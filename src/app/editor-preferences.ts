@@ -1,22 +1,22 @@
 import type { JsonValue } from '../extension-api/editor-extension';
 
 export const WORKSPACE_DETAILS = {
-  atlas: { label: 'Atlas', heading: 'Tileset atlas' },
-  map: { label: 'Map', heading: 'Generated map' },
-  seams: { label: 'Seams', heading: 'Seam context' },
-  authoring: { label: 'Authoring', heading: 'Atlas layout' },
+  atlas: { label: 'Atlas' },
+  map: { label: 'Map' },
+  seams: { label: 'Seams' },
 } as const;
-export type WorkspaceView = keyof typeof WORKSPACE_DETAILS;
+type BuiltInWorkspace = keyof typeof WORKSPACE_DETAILS;
+export type WorkspaceView = BuiltInWorkspace | `extension:${string}`;
 export type Theme = 'system' | 'light' | 'dark';
 export type Dock = 'left' | 'right';
 
 export const THEMES: readonly Theme[] = ['system', 'light', 'dark'];
-export const WORKSPACES = Object.keys(WORKSPACE_DETAILS).filter((key): key is WorkspaceView => Object.hasOwn(WORKSPACE_DETAILS, key));
+export const WORKSPACES = Object.keys(WORKSPACE_DETAILS).filter((key): key is BuiltInWorkspace => Object.hasOwn(WORKSPACE_DETAILS, key));
 const STORAGE_KEY = 'herringbone-editor.appearance';
 
 export interface EditorPreferences {
   theme: Theme;
-  docks: Record<WorkspaceView, Record<Dock, boolean>>;
+  docks: Record<BuiltInWorkspace, Record<Dock, boolean>> & Partial<Record<`extension:${string}`, Record<Dock, boolean>>>;
   outlines: Record<'atlas' | 'map', boolean>;
 }
 
@@ -65,7 +65,6 @@ export function readEditorPreferences(): EditorPreferences {
       atlas: { left: true, right: true },
       map: { left: false, right: false },
       seams: { left: false, right: true },
-      authoring: { left: true, right: true },
     },
   };
   try {
@@ -79,12 +78,14 @@ export function readEditorPreferences(): EditorPreferences {
       }
     }
     if (!isRecord(stored.docks)) return defaults;
-    for (const workspace of WORKSPACES) {
+    const keys = [...WORKSPACES, ...Object.keys(stored.docks).filter((key): key is `extension:${string}` => key.startsWith('extension:'))];
+    for (const workspace of keys) {
       const workspaceDocks = stored.docks[workspace];
       if (!isRecord(workspaceDocks)) continue;
+      const docks = defaults.docks[workspace] ??= { left: false, right: false };
       for (const dock of ['left', 'right'] as const) {
         const visible = workspaceDocks[dock];
-        if (typeof visible === 'boolean') defaults.docks[workspace][dock] = visible;
+        if (typeof visible === 'boolean') docks[dock] = visible;
       }
     }
   } catch {

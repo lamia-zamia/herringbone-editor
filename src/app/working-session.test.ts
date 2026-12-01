@@ -68,6 +68,25 @@ test('validates stored settings and uses in-memory state when storage is unavail
   expect(session.extension('demo').readPreferences()).toEqual({ mode: 'flat' });
 });
 
+test('shares extension session settings before any document opens and preserves explicit empty values', async () => {
+  const { openExtensionSession, openWorkingSession, preferRecovery } = await import('./working-session');
+  openWorkingSession(sourceId).extension('demo').writeSession({ selection: 'legacy.xml' });
+  preferRecovery(sourceId);
+  const extension = openExtensionSession('demo');
+  expect(extension.readSession()).toEqual({});
+  expect(extension.readPreviousDocument()).toEqual({ selection: 'legacy.xml' });
+  extension.writeSession({ selection: '' });
+  openWorkingSession(copyId).extension('demo').writeSession({ selection: 'document.xml' });
+  preferRecovery(copyId);
+
+  vi.resetModules();
+  const reloaded = await import('./working-session');
+  expect(reloaded.openExtensionSession('demo').readSession()).toEqual({ selection: '' });
+  expect(reloaded.openExtensionSession('demo').readPreviousDocument()).toEqual({ selection: 'document.xml' });
+  expect(reloaded.openExtensionSession('other').readSession()).toEqual({});
+  expect(reloaded.openWorkingSession(unrelatedId).extension('demo').readSession()).toEqual({});
+});
+
 test('accepts the old index pointer and ignores malformed tab state', async () => {
   vi.stubGlobal('sessionStorage', storage({ [tabStorageKey]: sourceId }));
   const legacy = await import('./working-session');

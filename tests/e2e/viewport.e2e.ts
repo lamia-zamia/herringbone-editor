@@ -75,7 +75,6 @@ test('separates symbolic seam matches from tiles eligible for the map', async ({
   await page.getByRole('main').getByRole('button', { name: 'New tileset…' }).click();
   await page.getByRole('spinbutton', { name: 'Family 1', exact: true }).fill('2');
   await page.getByRole('button', { name: 'Create blank template' }).click();
-  await workspace.getByRole('button', { name: 'Authoring', exact: true }).click();
   await page.getByRole('button', { name: 'Layout settings' }).click();
   await page.getByRole('spinbutton', { name: 'Family 1', exact: true }).fill('1');
   await page.getByRole('button', { name: 'Update target layout' }).click();

@@ -1,23 +1,19 @@
-.authoring-view.authoring-workspace {
-  --authoring-slot: light-dark(#89978e, #697a70);
-  --authoring-empty: light-dark(#9a6d20, #e1b771);
-  --authoring-conflict: light-dark(#b53d3d, #f59f9f);
+.atlas-view {
+  --atlas-slot: light-dark(#89978e, #697a70);
+  --atlas-empty: light-dark(#9a6d20, #e1b771);
+  --atlas-conflict: light-dark(#b53d3d, #f59f9f);
   display: flex;
   flex: 1;
-  flex-direction: column;
   min-width: 0;
   min-height: 0;
-  overflow: visible;
-  padding: 0;
 }
 
-.authoring-workspace .artwork-overlays path[stroke='var(--authoring-empty)'] {
+.atlas-view .artwork-overlays path[stroke='var(--atlas-empty)'] {
   stroke-dasharray: 5 3;
 }
 
-.authoring-local-tools,
-.authoring-controls,
-.authoring-repair-actions,
+.atlas-layout-controls,
+.atlas-layout-repair-actions,
 .tile-connector-labels {
   display: flex;
   align-items: center;
@@ -25,27 +21,17 @@
   gap: 6px;
 }
 
-.authoring-local-tools {
-  justify-content: space-between;
-  padding: 6px 12px;
-  border-bottom: 1px solid var(--line, #ddd);
-}
-
-.authoring-controls {
+.atlas-layout-controls {
   position: relative;
+  margin-inline-start: 6px;
 }
 
-.authoring-controls .authoring-issue-button {
+.atlas-layout-controls .atlas-layout-issue-button {
   color: light-dark(#7c571d, #e1b771);
   background: var(--hover, #f2efe8);
 }
 
-.authoring-ready {
-  color: var(--quiet, #606b64);
-  padding-inline: 5px;
-}
-
-.authoring-popover {
+.atlas-layout-popover {
   position: absolute;
   inset: calc(100% + 6px) 0 auto auto;
   z-index: 12;
@@ -60,34 +46,33 @@
   box-shadow: var(--shadow, 0 8px 24px #0002);
 }
 
-.authoring-popover h3,
-.authoring-popover > p,
-.authoring-repair p,
-.authoring-repair h3,
+.atlas-layout-popover > p,
+.atlas-layout-repair p,
+.atlas-layout-repair h3,
 .tile-inspector h2,
 .tile-inspector p,
 .tile-assignment-details p {
   margin: 0;
 }
 
-.authoring-popover > p {
+.atlas-layout-popover > p {
   margin-bottom: 9px;
 }
 
-.authoring-guide-setting {
+.atlas-layout-guide-setting {
   display: flex;
   align-items: center;
   gap: 6px;
   margin-block: 10px;
 }
 
-.authoring-issue-list {
+.atlas-layout-issue-list {
   padding: 0;
   margin-block: 8px;
   list-style: none;
 }
 
-.authoring-issue-list button {
+.atlas-layout-issue-list button {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -95,11 +80,11 @@
   text-align: start;
 }
 
-.authoring-issue-list strong {
+.atlas-layout-issue-list strong {
   min-width: 4ch;
 }
 
-.authoring-repair,
+.atlas-layout-repair,
 .tile-assignment-details {
   display: grid;
   gap: 7px;
@@ -108,45 +93,40 @@
   padding-block: 9px;
 }
 
-.authoring-workspace > .authoring-repair {
-  margin: 0;
-  padding-inline: 12px;
-}
-
-.authoring-repair ul {
+.atlas-layout-repair ul {
   padding-inline-start: 17px;
   margin: 0;
 }
 
-.authoring-repair-actions {
+.atlas-layout-repair-actions {
   align-items: flex-start;
 }
 
-.authoring-choice,
-.authoring-choice label,
+.atlas-layout-choice,
+.atlas-layout-choice label,
 .tile-assignment-actions {
   display: grid;
   gap: 5px;
   min-width: 0;
 }
 
-.authoring-choice select {
+.atlas-layout-choice select {
   min-width: 0;
   max-width: 100%;
 }
 
-.authoring-range {
+.atlas-layout-range {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
 }
 
-.authoring-range select {
+.atlas-layout-range select {
   width: auto;
 }
 
-.authoring-conflict-text {
+.atlas-layout-conflict-text {
   color: light-dark(#a43232, #f59f9f);
 }
 

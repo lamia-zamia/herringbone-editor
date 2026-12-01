@@ -59,11 +59,8 @@ export function TileInspector({ config, compatibleTileCount, tile, editor, selec
       {connector ? (
         <div className="tile-connector-info">
           <p><strong>Connector {connector.name}</strong><span className="muted">Family {connector.family}</span></p>
-          {editable ? (
-            <ConnectorLabels label={connector.label} count={slotLabelCounts(config, tile.orientation)[connector.index]} name={connector.name} onChange={changeLabel} />
-          ) : (
-            <p className="muted">Label {connector.label} · {compatibleTileCount} matching {compatibleTileCount === 1 ? 'tile' : 'tiles'}</p>
-          )}
+          <p className="muted">Label {connector.label} · {compatibleTileCount} matching {compatibleTileCount === 1 ? 'tile' : 'tiles'}</p>
+          {editable && <ConnectorLabels label={connector.label} count={slotLabelCounts(config, tile.orientation)[connector.index]} name={connector.name} onChange={changeLabel} />}
         </div>
       ) : editable ? (
         <p className="muted">Select a connector to edit its label.</p>
@@ -86,7 +83,7 @@ function ConnectorLabels({ label, count, name, onChange }: {
   if (count > VISIBLE_LABEL_LIMIT) return <AssignmentValue value={label} count={count} onChange={onChange} label={`Connector ${name} label`} />;
   return (
     <>
-      {(label < 0 || label >= count) && <p className="authoring-conflict-text">Label {label} is out of range.</p>}
+      {(label < 0 || label >= count) && <p className="atlas-layout-conflict-text">Label {label} is out of range.</p>}
       <div className="tile-connector-labels" role="group" aria-label={`Connector ${name} label`}>
         {Array.from({ length: count }, (_, value) => (
           <button type="button" key={value} aria-pressed={value === label} aria-label={`Set connector ${name} to label ${value}`}

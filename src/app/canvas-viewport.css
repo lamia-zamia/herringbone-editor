@@ -33,6 +33,8 @@
 
 [data-source-hidden='true'] { opacity: 0; }
 
+.artwork-preview-layers { position: absolute; inset: 0; pointer-events: none; }
+
 .artwork-surface canvas[data-preview-layer] {
   position: absolute;
   pointer-events: none;

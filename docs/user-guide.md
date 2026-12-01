@@ -15,10 +15,9 @@ Select a workspace in the button group alongside the File, Edit, and View menus.
 
 | Workspace | Shows |
 |---|---|
-| Atlas | the whole atlas, with tile outlines and the header marked in magenta at the top right |
+| Atlas | the source atlas with artwork tools, connector editing, target slot overlays and layout repairs. The header is marked in magenta at the top right. |
 | Map | a generated herringbone map. Click a placement to select its source and outline every instance. |
 | Seams | the selected tile and all six neighbour positions in one fitted view. Click a neighbour or choose its position in the inspector to see matching tiles. **Map-eligible matches** have a centre and neighbour that can both be used for generation. **Symbolic matches only** share the required connector labels and are available for inspecting draft assignments. Select any match to swap it in for this preview. |
-| Authoring | the target layout with clickable tiles, empty slots and conflicts. Use **Layout settings** for the tileset-wide configuration. |
 
 The buttons at either end of the workspace bar fold and reopen the tile browser and inspector independently. The editor remembers those choices for each workspace. Set **View → Appearance** to **System**, **Light**, or **Dark**. System follows the device setting.
 
@@ -68,7 +67,7 @@ The preview uses every tile whose connector labels are in range, and needs at le
 
 **File → Save project…** downloads `<name>.wang.json`, including drafts with layout issues. The file holds the artwork atlas as a lossless PNG, stable tile IDs and assignments, the target layout, the guide setting, and authored extension data. **Unsaved** clears when the downloaded revision is the current one or when undo or redo returns to it. Saving during a stroke includes the paint at the moment you request the download. Further paint in that stroke is a separate undo step.
 
-Workspace selection, Atlas and Map cameras, and the Map preview seed and size are remembered in the current tab. After a reload, **Restore last session** recovers them with the atlas. A project can supply initial map defaults when opened in a new tab.
+Workspace selection, Atlas and Map cameras, Atlas target slot visibility, and the Map preview seed and size are remembered in the current tab. After a reload, **Restore last session** recovers them with the atlas. A project can supply initial map defaults when opened in a new tab.
 
 The start screen offers unsaved recovery snapshots and recent clean ones. When the browser supports recovery locks, automatic cleanup keeps up to five recent clean snapshots and preserves any additional snapshots in use by an open document or a pending write. **Restore last session** opens this tab's last available snapshot, or the newest one in this browser. A restored document is marked unsaved if it still needs a project download.
 
@@ -79,13 +78,13 @@ When you confirm replacement of an unsaved document, the editor waits for its la
 **Export PNG…** downloads `<name>-edited.png`. It is enabled only when the draft is exportable:
 
 - If the target layout is unchanged and every tile still sits in its original slot, the export keeps the imported layout, including padding, guides and header pixels, and replaces only edited tiles.
-- Otherwise it writes a new atlas at minimum size, with guides if **Guides in rebuilt atlas** is checked.
+- Otherwise it writes a new atlas at minimum size, with guides if **Include guides when rebuilding** is checked.
 
 Either way, every RGBA sample is exact, including RGB under zero alpha. The file is plain RGBA8: palette encoding and extra PNG data such as colour profiles, gamma and text are dropped.
 
 ### What blocks export
 
-In Authoring, open the layout issue count to jump to a problem, or select a marked slot in the atlas. Select a tile and a connector in the inspector to edit its label. **Tile actions** holds variant, swap and removal commands.
+In Atlas, open the layout issue count to jump to a problem. Turn on **Target slots** and use **Inspect** to select a target slot or find its claimants. The source artwork stays in place until you rebuild. Paint tools continue to edit the source artwork. **Layout settings** holds tileset-wide configuration. Select a tile and a connector in the inspector to edit its label. **Tile actions** holds variant, swap and removal commands.
 
 | report | cause | fix |
 |---|---|---|

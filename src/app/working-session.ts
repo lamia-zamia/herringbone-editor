@@ -1,4 +1,4 @@
-import type { ExtensionUiSettings, JsonValue } from '../extension-api/editor-extension';
+import type { ExtensionSessionSettings, ExtensionUiSettings, JsonValue } from '../extension-api/editor-extension';
 import type { PixelPoint } from './artwork';
 import { readExtensionPreferences, writeExtensionPreferences } from './editor-preferences';
 import { MAX_SEED, mapSizeLimit, type MapSettings } from './map-settings';
@@ -7,6 +7,7 @@ type Fields = Readonly<Record<string, JsonValue>>;
 
 interface TabRecovery {
   preferred?: string;
+  extensions?: Fields;
   sessions: Record<string, Fields>;
 }
 
@@ -31,7 +32,11 @@ function readTabRecovery(): TabRecovery {
       const sessions = isSettingsRecord(parsed.sessions) ? Object.fromEntries(Object.entries(parsed.sessions).filter(
         (entry): entry is [string, Fields] => /^[0-9a-f-]{36}$/i.test(entry[0]) && isSettingsRecord(entry[1]),
       )) : {};
-      return tabRecovery = { preferred: typeof parsed.preferred === 'string' ? parsed.preferred : undefined, sessions };
+      return tabRecovery = {
+        preferred: typeof parsed.preferred === 'string' ? parsed.preferred : undefined,
+        extensions: isSettingsRecord(parsed.extensions) ? parsed.extensions as Fields : undefined,
+        sessions,
+      };
     }
   } catch {
     // Recovery settings remain available in memory when browser storage is blocked.
@@ -52,6 +57,35 @@ export const recoveryPreference = () => readTabRecovery().preferred;
 export function preferRecovery(id: string): void {
   readTabRecovery().preferred = id;
   writeTabRecovery();
+}
+
+function extensionSettings(id: string, read: () => Fields, write: (patch: Fields) => void) {
+  const section = 'extension:' + id;
+  return {
+    readPreferences: () => readExtensionPreferences(id),
+    writePreferences: (patch: Fields) => writeExtensionPreferences(id, patch),
+    readSession: () => readExtensionFields(read(), section),
+    writeSession: (patch: Fields) => write({ [section]: { ...readExtensionFields(read(), section), ...patch } }),
+  };
+}
+
+function readExtensionFields(fields: Fields | undefined, section: string): Fields {
+  const stored = fields?.[section];
+  return isSettingsRecord(stored) ? stored : {};
+}
+
+export function openExtensionSession(id: string): ExtensionSessionSettings {
+  const tab = readTabRecovery();
+  return {
+    ...extensionSettings(id, () => tab.extensions ?? {}, (patch) => {
+      tab.extensions = { ...tab.extensions, ...patch };
+      writeTabRecovery();
+    }),
+    readPreviousDocument: () => readExtensionFields(
+      (tab.preferred && tab.sessions[tab.preferred]) || Object.values(tab.sessions).at(-1),
+      'extension:' + id,
+    ),
+  };
 }
 
 export function openWorkingSession(documentId: string, recoveredId?: string) {
@@ -78,17 +112,7 @@ export function openWorkingSession(documentId: string, recoveredId?: string) {
     extension(id: string): ExtensionUiSettings {
       const existing = extensions.get(id);
       if (existing) return existing;
-      const section = 'extension:' + id;
-      const settings: ExtensionUiSettings = {
-        documentId,
-        readPreferences: () => readExtensionPreferences(id),
-        writePreferences: (patch) => writeExtensionPreferences(id, patch),
-        readSession: () => isSettingsRecord(fields[section]) ? fields[section] : {},
-        writeSession: (patch) => {
-          const current = fields[section];
-          write({ [section]: { ...(isSettingsRecord(current) ? current as Fields : {}), ...patch } });
-        },
-      };
+      const settings: ExtensionUiSettings = { documentId, ...extensionSettings(id, () => fields, write) };
       extensions.set(id, settings);
       return settings;
     },

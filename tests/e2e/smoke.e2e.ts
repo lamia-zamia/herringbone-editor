@@ -139,10 +139,8 @@ test('reports transparent pixels where a tile was removed and restores the sampl
   await expect(readout).toHaveText(/x 2, y 4 · RGBA .* · H0$/);
   const originalSample = await readout.textContent();
 
-  await switchWorkspace(page, 'Authoring');
   await page.getByText('Tile actions', { exact: true }).click();
   await page.getByRole('button', { name: 'Remove tile from draft' }).click();
-  await switchWorkspace(page, 'Atlas');
   await hoverTile();
   await expect(readout).toHaveText('x 2, y 4 · RGBA 0, 0, 0, 0');
 
@@ -469,7 +467,7 @@ test('recovers an active stroke on page hide and commits later paint when the ca
   await atlas.hover({ position: await pixelPosition(atlas, 3, 4) });
 
   const workspace = page.getByRole('navigation', { name: 'Workspace' });
-  await workspace.getByRole('button', { name: 'Authoring', exact: true }).evaluate((button: HTMLButtonElement) => button.click());
+  await workspace.getByRole('button', { name: 'Map', exact: true }).evaluate((button: HTMLButtonElement) => button.click());
   await expect(atlas).toHaveCount(0);
   await page.mouse.up();
   await expect.poll(async () => (await readRecovery(page)) !== partialStroke).toBe(true);
@@ -516,8 +514,17 @@ test('edits a connector and repairs the resulting atlas slot conflict', async ({
   await page.getByRole('spinbutton', { name: 'Family 1', exact: true }).fill('2');
   await page.getByRole('spinbutton', { name: 'Variations X', exact: true }).fill('2');
   await page.getByRole('button', { name: 'Create blank template' }).click();
-  await switchWorkspace(page, 'Authoring');
-  await expect(page.getByRole('img', { name: 'Target atlas layout' })).toBeVisible();
+  const atlas = page.getByRole('img', { name: 'Tileset atlas artwork' });
+  await expect(atlas).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Workspace' }).getByRole('button')).toHaveText(['Atlas', 'Map', 'Seams']);
+  const originalCanvas = await atlas.elementHandle();
+  if (!originalCanvas) throw new Error('Missing Atlas canvas');
+  await page.getByRole('button', { name: 'Zoom in' }).click();
+  const originalBounds = await atlas.boundingBox();
+  const overlay = page.getByRole('button', { name: 'Target slots' });
+  await overlay.click();
+  await expect(overlay).toHaveAttribute('aria-pressed', 'true');
+  expect(await atlas.boundingBox()).toEqual(originalBounds);
   await page.getByRole('button', { name: /^Connector a, family 1, label 0$/ }).click();
   await page.getByRole('button', { name: 'Set connector a to label 1' }).click();
 
@@ -525,10 +532,56 @@ test('edits a connector and repairs the resulting atlas slot conflict', async ({
   await issues.click();
   await page.getByRole('button', { name: /Conflict · 2 tiles/ }).click();
   await page.getByRole('combobox', { name: 'Move H0 to an empty slot' }).selectOption('H0');
-  await expect(page.getByText('Layout ready', { exact: true })).toBeVisible();
+  await expect(issues).toHaveCount(0);
+  expect(await atlas.evaluate((canvas, original) => canvas === original, originalCanvas)).toBe(true);
 
   await page.keyboard.press('Escape');
-  await page.getByRole('heading', { name: 'Atlas layout' }).click();
+  await atlas.press('Escape');
   await page.keyboard.press('Control+z');
   await expect(issues).toBeVisible();
+});
+
+test('adds, reassigns and swaps tiles from the Atlas layout overlay', async ({ page }) => {
+  await page.goto('./');
+  await page.getByRole('main').getByRole('button', { name: 'New tileset…' }).click();
+  await page.getByRole('button', { name: 'Create blank template' }).click();
+  const atlas = page.getByRole('img', { name: 'Tileset atlas artwork' });
+  const readout = page.locator('.pixel-readout');
+  await expect(atlas).toHaveAttribute('width', '35');
+  await page.getByRole('button', { name: 'Pencil', exact: true }).click();
+  await atlas.click({ position: await pixelPosition(atlas, 2, 4) });
+  await expect(readout).toHaveText('x 2, y 4 · RGBA 0, 0, 0, 255 · H0');
+
+  await page.getByRole('button', { name: 'Layout settings' }).click();
+  await page.getByRole('spinbutton', { name: 'Variations X', exact: true }).fill('2');
+  await page.getByRole('button', { name: 'Update target layout' }).click();
+  await page.getByRole('button', { name: 'Target slots' }).click();
+  await page.getByRole('button', { name: 'Inspect', exact: true }).click();
+  await expect(atlas).toHaveAttribute('width', '35');
+  const bounds = await atlas.boundingBox();
+  if (!bounds) throw new Error('Missing Atlas bounds');
+  const point = await pixelPosition(atlas, 37, 4);
+  await page.mouse.click(bounds.x + point.x, bounds.y + point.y);
+  const empty = page.getByRole('region', { name: 'Empty atlas slot' });
+  await expect(empty).toBeVisible();
+  await expect(readout).toHaveText('x 37, y 4 · RGBA 0, 0, 0, 0');
+  await switchWorkspace(page, 'Map');
+  await switchWorkspace(page, 'Atlas');
+  await expect(empty).toBeVisible();
+  await empty.getByRole('button', { name: 'Fill empty slots and rebuild' }).click();
+  await expect(atlas).toHaveAttribute('width', '70');
+  await expect(page.getByRole('heading', { name: 'Tile H0', exact: true })).toBeVisible();
+
+  await page.getByText('Tile actions', { exact: true }).click();
+  await page.getByRole('combobox', { name: 'Variant X', exact: true }).selectOption('1');
+  await expect(page.getByRole('button', { name: '2 layout issues' })).toBeVisible();
+  await page.getByRole('navigation', { name: 'Workspace' }).getByRole('button', { name: 'Atlas', exact: true }).focus();
+  await page.keyboard.press('Control+z');
+  await expect(page.getByRole('combobox', { name: 'Variant X', exact: true })).toHaveValue('0');
+
+  await page.getByRole('combobox', { name: 'Swap artwork with', exact: true }).selectOption('tile-0');
+  await atlas.hover({ position: await pixelPosition(atlas, 2, 4) });
+  await expect(readout).toHaveText('x 2, y 4 · RGBA 0, 0, 0, 0 · H0');
+  await atlas.hover({ position: await pixelPosition(atlas, 37, 4) });
+  await expect(readout).toHaveText('x 37, y 4 · RGBA 0, 0, 0, 255 · tile-0');
 });
