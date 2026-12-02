@@ -21,11 +21,6 @@
   gap: 6px;
 }
 
-.atlas-layout-controls {
-  position: relative;
-  margin-inline-start: 6px;
-}
-
 .atlas-layout-controls .atlas-layout-issue-button {
   color: light-dark(#7c571d, #e1b771);
   background: var(--hover, #f2efe8);
@@ -46,17 +41,12 @@
   box-shadow: var(--shadow, 0 8px 24px #0002);
 }
 
-.atlas-layout-popover > p,
 .atlas-layout-repair p,
 .atlas-layout-repair h3,
 .tile-inspector h2,
 .tile-inspector p,
 .tile-assignment-details p {
   margin: 0;
-}
-
-.atlas-layout-popover > p {
-  margin-bottom: 9px;
 }
 
 .atlas-layout-guide-setting {

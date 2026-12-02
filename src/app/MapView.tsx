@@ -1,35 +1,19 @@
-import { useCallback, useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { placedTiles } from '../core/placement';
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Tileset } from '../core/tileset';
-import type { ArtworkPreviewDisplay, ArtworkPreviewPlacementLayout } from '../extension-api/editor-extension';
+import type { ArtworkPreviewDisplay } from '../extension-api/editor-extension';
 import { ArtworkPreview } from './ArtworkPreview';
 import type { ArtworkSurface } from './artwork';
 import { DiagnosticList } from './DiagnosticList';
 import { MAX_SEED, mapSizeLimit, type MapSettings } from './map-settings';
+import { placementSurface } from './map-surface';
 import { tileOutlines, tileRole } from './tile-outlines';
 import type { ArtworkEditor } from './useArtworkEditor';
 import type { useMapGeneration } from './useMapGeneration';
+import { usePopoverDismissal } from './usePopoverDismissal';
 import { readCamera, writeCamera, type Camera, type WorkingSession } from './working-session';
 import { ZoomableCanvas, type ZoomableCanvasProps } from './ZoomableCanvas';
 
 const maxMapZoom = 128;
-const placementSurfaces = new WeakMap<ArtworkPreviewPlacementLayout, { tileset: Tileset; surface: ArtworkSurface }>();
-
-function placementSurface(tileset: Tileset, layout: ArtworkPreviewPlacementLayout, atlas?: ArtworkSurface): ArtworkSurface {
-  const cached = placementSurfaces.get(layout);
-  if (cached?.tileset === tileset) return cached.surface;
-  const { width, height, offsetY = 0 } = layout;
-  const { shortSide } = tileset.config;
-  const surface = {
-    width, height,
-    placements: (layout.placements === 'atlas' ? atlas?.placements ?? [] : placedTiles(tileset, layout.placements).map(({ tile, x, y }) => ({
-      tile, rect: { x: x * shortSide, y: y * shortSide + offsetY, width: tile.pixels.width, height: tile.pixels.height },
-    }))).filter(({ rect }) => rect.x < width && rect.y < height && rect.x + rect.width > 0 && rect.y + rect.height > 0),
-  };
-  placementSurfaces.set(layout, { tileset, surface });
-  return surface;
-}
 
 interface MapViewProps {
   tileset: Tileset;
@@ -41,18 +25,26 @@ interface MapViewProps {
   workingSession: WorkingSession;
   showOutlines: boolean;
   onShowOutlines: (show: boolean) => void;
-  controlsTarget?: HTMLElement | null;
+  viewportControls: ReactNode;
   candidateStatus: string;
   onChangeSettings: (settings: MapSettings) => void;
   selectedTileId: string | null;
   highlightedTileIds: ReadonlySet<string>;
   onSelectTile: (tileId: string) => void;
+  onOpenSource: (tileId: string) => void;
 }
 
 export function MapView({ tileset, atlas, editor, generation, settings, extensionWorkspace, workingSession,
-  showOutlines, onShowOutlines, controlsTarget, candidateStatus, onChangeSettings, selectedTileId, highlightedTileIds, onSelectTile }: MapViewProps) {
+  showOutlines, onShowOutlines, viewportControls, candidateStatus, onChangeSettings, selectedTileId, highlightedTileIds, onSelectTile, onOpenSource }: MapViewProps) {
   const cameraKey = extensionWorkspace ? extensionWorkspace.id + ':camera' : 'mapCamera';
   const [initialCamera] = useState(() => readCamera(workingSession.read(), cameraKey, maxMapZoom));
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const settingsAnchor = useRef<HTMLDivElement>(null);
+  const settingsButton = useRef<HTMLButtonElement>(null);
+  usePopoverDismissal(settingsAnchor, settingsOpen, (restoreFocus) => {
+    setSettingsOpen(false);
+    if (restoreFocus) settingsButton.current?.focus();
+  });
   const updateCamera = useCallback((camera: Camera | null) => writeCamera(workingSession, cameraKey, camera), [workingSession, cameraKey]);
   const { shortSide } = tileset.config;
   const { width, height } = settings;
@@ -92,14 +84,21 @@ export function MapView({ tileset, atlas, editor, generation, settings, extensio
     const shownOutlines = tileOutlines((shownSurface?.placements ?? []).map(({ tile, rect }) => ({
       rect, role: tileRole(tile.id, selectedTileId, highlightedTileIds),
     })), showOutlines);
-    const toolbar = <div className="map-workspace-controls">
-      {extensionWorkspace ? display?.generationControls : controls}
-    </div>;
+    const generationControls = extensionWorkspace ? display?.generationControls : controls;
     return <>
-      {controlsTarget ? createPortal(toolbar, controlsTarget) : toolbar}
       <ZoomableCanvas
         surface={shownSurface}
         {...viewportInputs}
+        controls={<>
+          {viewportControls}
+          {generationControls && <div className="menu-anchor map-settings-menu" ref={settingsAnchor}>
+            <button type="button" ref={settingsButton} aria-expanded={settingsOpen}
+              onClick={() => setSettingsOpen(!settingsOpen)}>Map settings</button>
+            {settingsOpen && <div className="editor-menu">{generationControls}</div>}
+          </div>}
+          {!display?.readOnly && <button type="button" disabled={!selectedTileId || !shownSurface}
+            onClick={() => { if (selectedTileId) onOpenSource(selectedTileId); }}>Open in Atlas</button>}
+        </>}
         editor={editor}
         label={extensionWorkspace ? extensionWorkspace.label + ' artwork' : 'Generated map artwork'}
         outlines={display?.readOnly ? [] : shownOutlines}

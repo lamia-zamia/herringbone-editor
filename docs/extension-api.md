@@ -45,7 +45,9 @@ Reuse `EditorToolbar` and `AppearanceMenuItems` from `src/app/mount-editor` to m
 - `capture()` returns `{ snapshot, revision }` with the raw draft and artwork buffers for same-origin structured clone or browser storage. An active gesture can continue after capture. Treat the captured buffers as read-only, and pass the snapshot to `createArtworkDocument(snapshot)` to hydrate a fresh document.
 - `serialize(signal?)` captures the current revision in the existing editable project format, including incomplete layouts. It returns `{ text, revision }`. Call `markSaved(revision)` after the containing project has been saved successfully. `exportPng()` validates the layout and writes lossless PNG bytes. Pass the component's registrations to `exportPng(extensions)` if export needs to apply validators from its stateless extensions.
 
-`ReadOnlyViewport` in `src/app/read-only-viewport` accepts positioned preview layers, source dimensions, optional inspection and camera callbacks. It shares the editor's viewport and layer renderer without requiring a document or edit state. Provide a sizing container with a flex or grid layout and available height.
+`ReadOnlyViewport` in `src/app/read-only-viewport` accepts positioned preview layers, source dimensions, optional inspection and camera callbacks. It shares the editor's viewport and layer renderer without requiring a document or edit state. Provide a sizing container with a flex or grid layout and available height. Set `zoomScale` when the displayed zoom uses different units from the camera and source coordinates.
+
+`useArtworkMapPreview` in `src/app/artwork-map-preview` accepts an artwork snapshot and seeded map settings. It runs the generic placement worker and returns its result together with an artwork preview source. Changes to tile pixels reuse the placement layout and are available through the source's incremental artwork interface.
 
 ## Downstream setup
 
@@ -70,6 +72,7 @@ git submodule add https://github.com/<owner>/herringbone-editor.git herringbone-
 - `src/app/mount-editor`
 - `src/app/artwork-document`
 - `src/app/read-only-viewport`
+- `src/app/artwork-map-preview`
 - `src/app/working-session` for opening tab-local working and extension sessions and reading and writing camera settings
 - `src/extension-api/*`
 - the pure layers `src/core`, `src/png`, `src/format-stb` and `src/generator`
@@ -130,7 +133,7 @@ The editor retains up to 16,384 rectangles per overlay on a source tile and up t
 
 ## Artwork previews and extension workspaces
 
-The first registered extension with `artworkPreview` can display derived artwork in Atlas, Map and Seams. A registered extension workspace uses its own preview component. Render `children(display?)` once in a stable position to retain the camera and picked location. Use `workspaceControls` for workspace-wide settings and controls. Render its children once and use a portal to `controlsTarget` when the target is present. Use `canvasControls` for viewport display options and `status` for temporary feedback.
+The first registered extension with `artworkPreview` can display derived artwork in Atlas, Map and Seams. A registered extension workspace uses its own preview component. Render `children(display?)` once in a stable position to retain the camera and picked location. Use `workspaceControls` for workspace-wide settings and controls. Render its children once and use a portal to `controlsTarget` when the target is present in the viewport. Use `canvasControls` for display-specific options in the same group and `status` for temporary feedback.
 
 Omit `layers` to display raw artwork. Each derived layer has an RGBA image and bounds in source-pixel units. Those bounds position and scale the raster. Its inspector receives integer coordinates local to the raster. Retained frames keep their bounds and omit inspection for stale data. In Atlas, `keepSource` preserves guides and clips the layer to placed artwork. The source exposes `isolatedAreas` so filters can sample within each tile footprint.
 

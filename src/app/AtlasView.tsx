@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { DiagnosticLocation } from '../core/diagnostic';
 import type { Tileset } from '../core/tileset';
@@ -31,7 +31,7 @@ interface AtlasViewProps {
   readonly selectedTileId: string | null;
   readonly highlightedTileIds: ReadonlySet<string>;
   readonly focusLocation: DiagnosticLocation | null;
-  readonly controlsTarget: HTMLElement | null;
+  readonly viewportControls: ReactNode;
   readonly detailsTarget: HTMLElement | null;
   readonly onOpenDetails: () => void;
   readonly onRebuild: () => boolean;
@@ -40,7 +40,7 @@ interface AtlasViewProps {
 
 export function AtlasView({
   tileset, draft, analysis, editor, workingSession, showOutlines, onShowOutlines, selectedTileId,
-  highlightedTileIds, focusLocation, controlsTarget, detailsTarget, onOpenDetails, onRebuild, onSelectTile,
+  highlightedTileIds, focusLocation, viewportControls, detailsTarget, onOpenDetails, onRebuild, onSelectTile,
 }: AtlasViewProps) {
   const [initialCamera] = useState(() => readCamera(workingSession.read(), 'atlasCamera'));
   const [showLayout, setShowLayout] = useState(() => workingSession.read().atlasLayoutOverlay === true);
@@ -147,7 +147,6 @@ export function AtlasView({
 
   const controls = (
     <div className="atlas-layout-controls" ref={tools}>
-      <button type="button" aria-pressed={showLayout} onClick={() => changeLayoutVisibility(!showLayout)}>Target slots</button>
       {issueCount > 0 && (
         <button type="button" className="atlas-layout-issue-button" ref={issuesButton} aria-expanded={panel === 'issues'}
           onClick={() => setPanel((current) => current === 'issues' ? null : 'issues')}>
@@ -175,7 +174,9 @@ export function AtlasView({
       )}
       {panel === 'settings' && (
         <div className="atlas-layout-popover">
-          <p className="muted">{config.mode === 'corner' ? 'Corner' : 'Edge'} matching · {config.shortSide} px short side</p>
+          <label className="atlas-layout-guide-setting">
+            <input type="checkbox" checked={showLayout} onChange={(event) => changeLayoutVisibility(event.target.checked)} /> Target slots
+          </label>
           <TilesetConfigForm key={JSON.stringify(config)} config={config} onSubmit={(next) => {
             changeInspection(null);
             editor.dispatch({ type: 'config', config: next });
@@ -213,10 +214,10 @@ export function AtlasView({
 
   return (
     <div className="atlas-view">
-      {controlsTarget && createPortal(controls, controlsTarget)}
       <ArtworkPreview surface={surface} editor={editor}>
         {(_display, viewport) => (
           <ZoomableCanvas {...viewport} surface={surface} viewSize={viewSize} editor={editor} label="Tileset atlas artwork"
+            controls={<>{viewportControls}{controls}</>}
             outlines={outlines} tileOutlineControl={{ visible: showOutlines, onChange: onShowOutlines }}
             initialCamera={initialCamera} onCameraChange={(camera) => writeCamera(workingSession, 'atlasCamera', camera)}
             idleReadout="Header: magenta mark, top right" focusPoint={focusPoint}

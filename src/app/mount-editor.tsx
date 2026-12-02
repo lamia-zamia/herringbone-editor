@@ -10,6 +10,8 @@ export type { ArtworkWorkspaceControls, ArtworkWorkspaceHost } from './App';
 export { WORKSPACES, WORKSPACE_DETAILS, type WorkspaceView } from './editor-preferences';
 export { AppearanceMenuItems, EditorToolbar, type RunMenuAction, type ToolbarMenu, type ToolbarMenuSelection } from './EditorToolbar';
 export { useEditorAppearance } from './useEditorAppearance';
+export { Icon } from './Icon';
+export { usePopoverDismissal } from './usePopoverDismissal';
 
 /** Renders the editor into the page's #root element. Registration is static: pass every extension here once. */
 export function mountEditor(extensions: readonly EditorExtension[], menus: readonly EditorMenu[] = []) {

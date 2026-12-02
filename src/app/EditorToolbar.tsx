@@ -13,7 +13,7 @@ export interface ToolbarMenu {
   readonly contents: (run: RunMenuAction) => ReactNode;
 }
 
-export function EditorToolbar<Workspace extends string>({ title, fileName, dirty, workspace, workspaces, onWorkspace, menus, menuSelection, children }: {
+export function EditorToolbar<Workspace extends string>({ title, fileName, dirty, workspace, workspaces, onWorkspace, menus, menuSelection, actions, docks }: {
   title: string;
   fileName?: string;
   dirty?: boolean;
@@ -22,7 +22,8 @@ export function EditorToolbar<Workspace extends string>({ title, fileName, dirty
   onWorkspace: (workspace: Workspace) => void;
   menus: readonly ToolbarMenu[];
   menuSelection?: ToolbarMenuSelection;
-  children?: ReactNode;
+  actions?: ReactNode;
+  docks?: ReactNode;
 }) {
   const id = useId();
   const header = useRef<HTMLElement>(null);
@@ -82,8 +83,11 @@ export function EditorToolbar<Workspace extends string>({ title, fileName, dirty
         ))}
       </div>
     </nav>
-    {children}
-    {fileName && <span className="editor-filename" title={fileName}>{fileName}{dirty && ' · Unsaved'}</span>}
+    <div className="editor-project">
+      {fileName && <span className="editor-filename" title={fileName}><span>{fileName}</span>{dirty && <span> · Unsaved</span>}</span>}
+    </div>
+    {actions && <div className="editor-actions">{actions}</div>}
+    {docks && <div className="editor-docks" role="group" aria-label="Dock visibility">{docks}</div>}
   </header>;
 }
 

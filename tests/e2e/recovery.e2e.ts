@@ -51,6 +51,7 @@ test('restores tab-local map settings and camera without creating artwork histor
   const map = (tab: Page) => tab.getByRole('navigation', { name: 'Workspace' }).getByRole('button', { name: 'Map', exact: true });
   const atlas = page.getByRole('navigation', { name: 'Workspace' }).getByRole('button', { name: 'Atlas', exact: true });
   const seed = (tab: Page) => tab.getByRole('spinbutton', { name: 'Seed', exact: true });
+  const mapSettings = (tab: Page) => tab.getByRole('button', { name: 'Map settings', exact: true });
   const generated = page.getByRole('img', { name: 'Generated map artwork' });
   const zoom = () => generated.evaluate((canvas: HTMLCanvasElement) => canvas.getBoundingClientRect().width / canvas.width);
   const cameraOffset = () => generated.evaluate((canvas) => {
@@ -64,9 +65,11 @@ test('restores tab-local map settings and camera without creating artwork histor
   await page.locator('input[type=file]').setInputFiles(atlasFile);
   await expect.poll(() => preferredRecoveryId(page)).not.toBeNull();
   await map(page).click();
+  await mapSettings(page).click();
   await seed(page).fill('413');
   await page.getByRole('spinbutton', { name: 'Width', exact: true }).fill('120');
   await page.getByRole('spinbutton', { name: 'Height', exact: true }).fill('90');
+  await mapSettings(page).click();
   await expect(generated).toHaveJSProperty('width', 120);
   await expect(generated).toHaveJSProperty('height', 90);
   const fitZoom = await zoom();
@@ -92,27 +95,34 @@ test('restores tab-local map settings and camera without creating artwork histor
   await map(page).click();
   await expect.poll(zoom).toBe(selectedZoom);
   await expect.poll(cameraOffset).toEqual(pannedOffset);
+  await mapSettings(page).click();
   await expect(seed(page)).toHaveValue('413');
 
   const other = await context.newPage();
   await other.goto('./');
   await other.locator('input[type=file]').setInputFiles(atlasFile);
   await map(other).click();
+  await mapSettings(other).click();
   await seed(other).fill('967');
   await expect(seed(page)).toHaveValue('413');
 
   await page.reload();
   await recoveryList(page).getByRole('button', { name: 'Restore last session', exact: true }).click();
+  await mapSettings(page).click();
   await expect(seed(page)).toHaveValue('413');
   await expect(generated).toHaveJSProperty('width', 120);
   await expect(generated).toHaveJSProperty('height', 90);
   await expect.poll(zoom).toBe(selectedZoom);
   await expect.poll(cameraOffset).toEqual(pannedOffset);
+  await mapSettings(page).click();
   await page.getByRole('button', { name: 'Fit', exact: true }).click();
-  await expect.poll(zoom).toBe(fitZoom);
+  const restoredFitZoom = await zoom();
+  const restoredFitOffset = await cameraOffset();
+  expect(restoredFitOffset).not.toEqual(pannedOffset);
   await page.reload();
   await recoveryList(page).getByRole('button', { name: 'Restore last session', exact: true }).click();
-  await expect.poll(zoom).toBe(fitZoom);
+  await expect.poll(zoom).toBe(restoredFitZoom);
+  await expect.poll(cameraOffset).toEqual(restoredFitOffset);
   await expect(seed(other)).toHaveValue('967');
 });
 

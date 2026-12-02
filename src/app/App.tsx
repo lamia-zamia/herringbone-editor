@@ -52,7 +52,7 @@ interface WorkspaceProps {
 
 export interface ArtworkWorkspaceControls {
   readonly editMenu: (run: RunMenuAction) => ReactNode;
-  readonly actions: ReactNode;
+  readonly docks: ReactNode;
 }
 
 export interface ArtworkWorkspaceHost {
@@ -101,7 +101,6 @@ export function EditorWorkspace({ extensions, extensionRevision, active = true, 
   const [menuError, setMenuError] = useState<string | null>(null);
   const [preferences, setPreferences] = useState(readEditorPreferences);
   const [workspaceControls, setWorkspaceControls] = useState<HTMLDivElement | null>(null);
-  const [generationControls, setGenerationControls] = useState<HTMLDivElement | null>(null);
   const [seamInspector, setSeamInspector] = useState<HTMLDivElement | null>(null);
   const [atlasDetails, setAtlasDetails] = useState<HTMLDivElement | null>(null);
   const [diagnosticFocus, setDiagnosticFocus] = useState<(DiagnosticLocation & { readonly documentId: string }) | null>(null);
@@ -200,7 +199,7 @@ export function EditorWorkspace({ extensions, extensionRevision, active = true, 
     },
   }));
 
-  const changeOutlines = (workspace: 'atlas' | 'map', value: boolean) => setPreferences((previous) => ({
+  const changeOutlines = (workspace: 'atlas' | 'map' | 'seams', value: boolean) => setPreferences((previous) => ({
     ...previous, outlines: { ...previous.outlines, [workspace]: value },
   }));
 
@@ -218,48 +217,42 @@ export function EditorWorkspace({ extensions, extensionRevision, active = true, 
     setCreating(true);
   };
 
-  const workspaceActions = showWorkspace && active ? <>
-          <button type="button" className="dock-toggle" aria-label="Tile browser" aria-pressed={docks.left} aria-controls="tile-browser-dock"
-            title="Toggle tile browser" onClick={() => toggleDock('left')}><Icon name="panel-left" /></button>
-          <div className="workspace-actions" ref={setWorkspaceControls}>
-            {workspaceView === 'atlas' && selectedTile && (
-              <button type="button" className="icon-label" onClick={() => changeWorkspace('seams')}>
-                <Icon name="panels-top-left" /> Inspect seams
-              </button>
-            )}
-            {renderToolbar && (workspaceView === 'map' || activeExtension) && (
-              <details className="menu-anchor hosted-generation-menu" key={workspaceView}>
-                <summary className="button">Map settings</summary>
-                <div className="editor-menu" ref={setGenerationControls} />
-              </details>
-            )}
-          </div>
-          <button type="button" className="dock-toggle" aria-label="Inspector" aria-pressed={docks.right} aria-controls="tile-inspector-dock"
-            title="Toggle inspector" onClick={() => toggleDock('right')}><Icon name="panel-right" /></button>
+  const dockButtons = showWorkspace && active ? <>
+    <button type="button" className="dock-toggle" aria-label="Tile browser" aria-pressed={docks.left} aria-controls="tile-browser-dock"
+      title="Toggle tile browser" onClick={() => toggleDock('left')}><Icon name="panel-left" /></button>
+    <button type="button" className="dock-toggle" aria-label="Inspector" aria-pressed={docks.right} aria-controls="tile-inspector-dock"
+      title="Toggle inspector" onClick={() => toggleDock('right')}><Icon name="panel-right" /></button>
   </> : null;
+
+  const viewportControls = WorkspaceControls && <div className="viewport-extension-controls" ref={setWorkspaceControls} />;
+  const openSourceTile = (tileId: string) => {
+    const tile = tiles?.find(({ id }) => id === tileId);
+    if (tile) showDiagnosticLocation({
+      tileId, x: Math.floor(tile.atlasBounds.width / 2), y: Math.floor(tile.atlasBounds.height / 2),
+    });
+  };
 
   const content = (
     <ArtworkPreviewContext.Provider value={previewContext}>
     {renderToolbar?.({
       editMenu: (run) => <ArtworkEditMenuItems editor={editor} hasDocument={Boolean(session)} run={run} />,
-      actions: workspaceActions,
+      docks: dockButtons,
     })}
     <div className={documentHost ? 'hosted-artwork-workspace' : 'app'} hidden={!active}
       data-workspace={showWorkspace ? workspaceView : 'start'}
       onDragOver={documentHost ? undefined : (event) => event.preventDefault()} onDrop={documentHost ? undefined : dropFile}>
       {'menus' in shell && <EditorChrome fileName={session?.fileName} hasDocument={Boolean(session)} dirty={Boolean(session && isDirty(session))}
         canSave={files.canSave} canExport={Boolean(analysis?.exportable && !extensionErrors)}
-        canRestore={!draft && Boolean(lastRecovery)} workspace={workspaceView} workspaces={workspaces} theme={shell.appearance.theme} docks={docks} editor={editor}
+        canRestore={!draft && Boolean(lastRecovery)} workspace={workspaceView} workspaces={workspaces} theme={shell.appearance.theme} docks={dockButtons} editor={editor}
         onOpen={() => fileInput.current?.click()} onNew={startTemplate} onSave={() => void files.save()} onExport={files.exportPng} onRestore={() => void files.load()}
         onWorkspace={changeWorkspace} onTheme={shell.appearance.setTheme}
-        onToggleDock={toggleDock} menus={shell.menus} onMenuError={setMenuError} />}
+        menus={shell.menus} onMenuError={setMenuError} />}
       {!documentHost && <input ref={fileInput} type="file" accept=".png,.json,image/png,application/json" hidden
         onChange={(event) => {
           const file = event.target.files?.[0];
           event.target.value = '';
           if (file) void files.load(file);
         }} />}
-      {!documentHost && workspaceActions && <div className="workspace-bar">{workspaceActions}</div>}
       <div className="editor-layout" data-left-dock={showWorkspace && docks.left} data-right-dock={showWorkspace && docks.right}>
         <aside id="tile-browser-dock" className="browser" aria-label="Tile browser" hidden={!(showWorkspace && docks.left)}>
           {showWorkspace && tileset && <TileBrowser key={session?.id} tileset={tileset} artwork={artwork} selectedTileId={selectedTileId}
@@ -290,7 +283,7 @@ export function EditorWorkspace({ extensions, extensionRevision, active = true, 
                   tileset={tileset}
                   draft={draft}
                   analysis={analysis}
-                  controlsTarget={workspaceControls}
+                  viewportControls={viewportControls}
                   detailsTarget={docks.right ? atlasDetails : null}
                   onOpenDetails={() => { if (!docks.right) toggleDock('right'); }}
                   onRebuild={files.rebuild}
@@ -315,7 +308,7 @@ export function EditorWorkspace({ extensions, extensionRevision, active = true, 
                   onShowOutlines={(value) => changeOutlines('map', value)}
                   generation={generation}
                   settings={mapSettings}
-                  controlsTarget={documentHost ? generationControls : workspaceControls}
+                  viewportControls={viewportControls}
                   candidateStatus={candidateStatus}
                   onChangeSettings={(settings) => {
                     setWorkingMap(settings);
@@ -324,10 +317,13 @@ export function EditorWorkspace({ extensions, extensionRevision, active = true, 
                   selectedTileId={selectedTileId}
                   highlightedTileIds={highlightedTileIds}
                   onSelectTile={selectTile}
+                  onOpenSource={openSourceTile}
                 />
               ) : selectedTile ? (
                 <NeighbourView key={String(session?.id) + ':' + selectedTile.id} tileset={tileset} tile={selectedTile} editor={editor}
                   generationTiles={generationTiles} workingSession={workingSession}
+                  viewportControls={viewportControls} onOpenSource={openSourceTile}
+                  showOutlines={preferences.outlines.seams} onShowOutlines={(value) => changeOutlines('seams', value)}
                   inspectorTarget={docks.right ? seamInspector : null} />
               ) : (
                 <p className="empty">
@@ -376,7 +372,7 @@ export function EditorWorkspace({ extensions, extensionRevision, active = true, 
                 onRemove={() => { dispatch({ type: 'remove-tile', id: selectedTile.id }); selectTile(null); }} />}
             </>}
             {workspaceView === 'atlas' && <div ref={setAtlasDetails} />}
-            {base && session && (
+            {workspaceView === 'atlas' && base && session && (
               <details className="tileset-details">
                 <summary>Tileset details</summary>
                 <AtlasSummary tileset={base} fileName={session.fileName} />

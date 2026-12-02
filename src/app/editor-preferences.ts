@@ -17,7 +17,7 @@ export const EDITOR_PREFERENCE_STORAGE_KEY = 'herringbone-editor.appearance';
 export interface EditorPreferences {
   theme: Theme;
   docks: Record<BuiltInWorkspace, Record<Dock, boolean>> & Partial<Record<`extension:${string}`, Record<Dock, boolean>>>;
-  outlines: Record<'atlas' | 'map', boolean>;
+  outlines: Record<BuiltInWorkspace, boolean>;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -60,7 +60,7 @@ export function writeExtensionPreferences(id: string, patch: Readonly<Record<str
 export function readEditorPreferences(): EditorPreferences {
   const defaults: EditorPreferences = {
     theme: 'system',
-    outlines: { atlas: true, map: true },
+    outlines: { atlas: true, map: true, seams: true },
     docks: {
       atlas: { left: true, right: true },
       map: { left: false, right: false },
@@ -73,7 +73,7 @@ export function readEditorPreferences(): EditorPreferences {
     const theme = THEMES.find((choice) => choice === stored.theme);
     if (theme) defaults.theme = theme;
     if (isRecord(stored.outlines)) {
-      for (const workspace of ['atlas', 'map'] as const) {
+      for (const workspace of WORKSPACES) {
         if (typeof stored.outlines[workspace] === 'boolean') defaults.outlines[workspace] = stored.outlines[workspace];
       }
     }

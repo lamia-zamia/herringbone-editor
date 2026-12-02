@@ -91,11 +91,16 @@
   right: 10px;
   display: flex;
   align-items: center;
-  gap: 8px;
-  max-width: calc(100% - 22px);
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 5px;
+  max-width: calc(100% - var(--canvas-options-start-inset, 12px) - 10px);
+  z-index: 3;
 }
 
-.canvas-options label {
+.viewport-extension-controls { display: contents; }
+
+.canvas-options > label {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -106,15 +111,24 @@
   white-space: nowrap;
 }
 
-.canvas-options label:has(input:checked) {
+.canvas-options > label:has(input:checked) {
   color: var(--active-ink, #215d36);
   background: var(--active, #deeddf);
 }
 
-.canvas-options input {
+.canvas-options > label input {
   margin: 0;
   accent-color: var(--accent, #35734b);
 }
+
+.map-settings-menu { position: static; }
+.map-settings-menu .editor-menu {
+  inset: calc(100% + 6px) 0 auto auto;
+  width: min(22rem, calc(100vw - 28px));
+  box-sizing: border-box;
+  padding: 8px;
+}
+.map-settings-menu .map-controls { justify-content: flex-start; }
 
 .canvas-footer {
   display: flex;
@@ -217,26 +231,10 @@
   font-size: 15px;
 }
 
-.seam-preview {
-  display: grid;
-  place-items: center;
-  min-height: 100px;
-  padding: 7px;
-  margin: 5px 0 10px;
-  background: var(--stage, #e8ede8);
-  border: 1px solid var(--line, #d5ddd6);
-  border-radius: 6px;
-}
-
-.seam-preview canvas {
-  display: block;
-  max-width: 100%;
-  object-fit: contain;
-}
-
 .seam-position {
   display: grid;
   gap: 3px;
+  margin-top: 8px;
 }
 
 .seam-position select {

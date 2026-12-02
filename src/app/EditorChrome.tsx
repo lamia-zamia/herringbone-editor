@@ -1,11 +1,10 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
 import type { EditorMenu } from '../extension-api/editor-extension';
-import type { Dock, Theme, WorkspaceView } from './editor-preferences';
+import type { Theme, WorkspaceView } from './editor-preferences';
 import { AppearanceMenuItems, EditorToolbar, type RunMenuAction, type ToolbarMenu } from './EditorToolbar';
 import { errorText } from './extension-host';
 import type { ArtworkEditor } from './useArtworkEditor';
 
-const DOCK_NAMES = { left: 'Tile browser', right: 'Inspector' } as const;
 const SOURCE_CODE = 'https://github.com/lamia-zamia/herringbone-editor';
 
 interface EditorChromeProps {
@@ -18,7 +17,7 @@ interface EditorChromeProps {
   workspace: WorkspaceView;
   workspaces: readonly { key: WorkspaceView; label: string }[];
   theme: Theme;
-  docks: Record<Dock, boolean>;
+  docks: ReactNode;
   editor: ArtworkEditor;
   menus: readonly EditorMenu[];
   onOpen: () => void;
@@ -28,13 +27,12 @@ interface EditorChromeProps {
   onRestore: () => void;
   onWorkspace: (workspace: WorkspaceView) => void;
   onTheme: (theme: Theme) => void;
-  onToggleDock: (dock: Dock) => void;
   onMenuError: (message: string | null) => void;
 }
 
 export function EditorChrome({
   fileName, hasDocument, dirty, canSave, canExport, canRestore, workspace, workspaces, theme, docks, editor, menus,
-  onOpen, onNew, onSave, onExport, onRestore, onWorkspace, onTheme, onToggleDock, onMenuError,
+  onOpen, onNew, onSave, onExport, onRestore, onWorkspace, onTheme, onMenuError,
 }: EditorChromeProps) {
   const latestMenuAction = useRef(0);
   const menuSelection = useState<string | null>(null);
@@ -68,11 +66,6 @@ export function EditorChrome({
     </> },
     { id: 'edit', label: 'Edit', contents: (run) => <ArtworkEditMenuItems editor={editor} hasDocument={hasDocument} run={run} /> },
     { id: 'view', label: 'View', contents: (run) => <>
-      {(['left', 'right'] as const).map((dock) => (
-        <button key={dock} type="button" aria-pressed={docks[dock]} disabled={!hasDocument}
-          onClick={() => run(() => onToggleDock(dock))}>{DOCK_NAMES[dock]}</button>
-      ))}
-      <hr />
       <AppearanceMenuItems theme={theme} onTheme={onTheme} run={run} />
     </> },
     ...menus.map(({ id, label, actions }): ToolbarMenu => ({
@@ -100,7 +93,7 @@ export function EditorChrome({
 
   return <EditorToolbar title="Herringbone Wang Tile Editor" fileName={fileName} dirty={dirty}
     workspace={workspace} workspaces={workspaces.map((item) => ({ ...item, disabled: !hasDocument }))}
-    onWorkspace={onWorkspace} menus={toolbarMenus} menuSelection={menuSelection} />;
+    onWorkspace={onWorkspace} menus={toolbarMenus} menuSelection={menuSelection} docks={docks} />;
 }
 
 export function ArtworkEditMenuItems({ editor, hasDocument, run }: {

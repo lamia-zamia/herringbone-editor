@@ -105,10 +105,6 @@ input[type='number'], input[type='text'], select {
 
 .hosted-artwork-workspace > .editor-layout { grid-row: 1; }
 .hosted-artwork-workspace > .status { grid-row: 2; }
-.editor-chrome .workspace-actions { flex: 0 1 auto; margin-inline-start: auto; }
-.hosted-generation-menu summary { list-style: none; white-space: nowrap; }
-.hosted-generation-menu .editor-menu { left: auto; right: 0; min-width: 300px; padding: 8px; }
-.hosted-generation-menu .map-controls { justify-content: flex-start; }
 
 .screen-reader-only {
   position: absolute;
@@ -168,7 +164,7 @@ input[type='number'], input[type='text'], select {
   gap: 6px;
 }
 
-.editor-workspaces { margin-inline-start: 5px; }
+.editor-workspaces { flex: none; }
 
 .workspace-switcher {
   display: flex;
@@ -193,16 +189,26 @@ input[type='number'], input[type='text'], select {
   color: var(--active-ink);
 }
 
-.editor-filename {
-  margin-inline-start: auto;
+.editor-project,
+.editor-actions {
   min-width: 0;
-  padding-inline-start: 12px;
   color: var(--quiet);
+  font-size: 12px;
+}
+
+.editor-project { flex: 1; }
+.editor-filename { min-width: 0; color: var(--quiet); font-size: 12px; }
+.editor-project .editor-filename { display: flex; }
+.editor-filename > span + span { flex: none; white-space: pre; }
+.editor-filename,
+.editor-filename > span:first-child,
+.editor-actions > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
 }
+
+.editor-docks { display: flex; align-items: center; flex: none; gap: 2px; }
 
 .editor-menu {
   position: absolute;
@@ -250,7 +256,6 @@ input[type='number'], input[type='text'], select {
 .workspace-actions { flex: 1; display: flex; flex-wrap: wrap; gap: 5px 12px; justify-content: flex-end; align-items: center; min-width: 0; }
 .workspace-actions button { white-space: nowrap; }
 .dock-toggle { display: grid; place-items: center; flex: 0 0 33px; padding: 4px; }
-.map-workspace-controls { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 5px 12px; }
 .map-controls { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 5px 10px; }
 .map-controls label { white-space: nowrap; color: var(--quiet); font-size: 12px; }
 .map-controls input { width: 5.5em; padding-inline: 5px 1px; }
@@ -299,6 +304,7 @@ input[type='number'], input[type='text'], select {
 
 .workspace { grid-column: 2; background: var(--stage); }
 .workspace-body { flex: 1; }
+.workspace-body:has(.workspace-tools) { --canvas-options-start-inset: var(--artwork-controls-inset, 58px); }
 .workspace-tools { position: absolute; z-index: 4; top: 10px; left: 9px; display: flex; align-items: flex-start; gap: 6px; pointer-events: none; }
 .workspace-tools > * { pointer-events: auto; }
 .dock-title { margin: 0 0 9px; display: flex; align-items: center; justify-content: space-between; gap: 4px; }
@@ -370,15 +376,15 @@ summary { cursor: pointer; }
 
 @media (max-width: 510px) {
   .editor-chrome { flex-wrap: wrap; }
-  .editor-workspaces { order: 1; flex: 1 0 100%; margin-inline-start: 0; }
-  .workspace-switcher button { flex: 1; }
+  .editor-workspaces { order: 1; flex: 1 0 100%; }
+  .editor-workspaces .workspace-switcher { overflow-x: auto; }
+  .editor-workspaces .workspace-switcher button { flex: 1 0 auto; }
 }
 
 @media (max-width: 450px) {
   .workspace-bar { flex-wrap: wrap; }
   .workspace-actions { order: 3; flex: 0 1 100%; }
   .workspace-actions:empty { display: none; }
-  .workspace-bar > .dock-toggle:last-child { margin-inline-start: auto; }
 }
 
 @media (pointer: coarse) {

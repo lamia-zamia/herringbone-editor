@@ -86,8 +86,10 @@ test('opens an atlas, generates a map in the worker and exports exact samples', 
 
   await switchWorkspace(page, 'Map');
   await expect(page.getByText('Every touching connector matches.')).toBeVisible();
+  await page.getByRole('button', { name: 'Map settings', exact: true }).click();
   await page.getByRole('spinbutton', { name: 'Width' }).fill('400');
   await page.getByRole('spinbutton', { name: 'Height' }).fill('400');
+  await page.getByRole('button', { name: 'Map settings', exact: true }).click();
   const generated = page.getByRole('img', { name: 'Generated map artwork' });
   await expect(generated).toHaveJSProperty('width', 400);
   await expect(generated).toHaveJSProperty('height', 400);
@@ -521,9 +523,11 @@ test('edits a connector and repairs the resulting atlas slot conflict', async ({
   if (!originalCanvas) throw new Error('Missing Atlas canvas');
   await page.getByRole('button', { name: 'Zoom in' }).click();
   const originalBounds = await atlas.boundingBox();
-  const overlay = page.getByRole('button', { name: 'Target slots' });
-  await overlay.click();
-  await expect(overlay).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Layout settings' }).click();
+  const overlay = page.getByRole('checkbox', { name: 'Target slots' });
+  await overlay.check();
+  await expect(overlay).toBeChecked();
+  await overlay.press('Escape');
   expect(await atlas.boundingBox()).toEqual(originalBounds);
   await page.getByRole('button', { name: /^Connector a, family 1, label 0$/ }).click();
   await page.getByRole('button', { name: 'Set connector a to label 1' }).click();
@@ -555,7 +559,8 @@ test('adds, reassigns and swaps tiles from the Atlas layout overlay', async ({ p
   await page.getByRole('button', { name: 'Layout settings' }).click();
   await page.getByRole('spinbutton', { name: 'Variations X', exact: true }).fill('2');
   await page.getByRole('button', { name: 'Update target layout' }).click();
-  await page.getByRole('button', { name: 'Target slots' }).click();
+  await page.getByRole('button', { name: 'Layout settings' }).click();
+  await page.getByRole('checkbox', { name: 'Target slots' }).check();
   await page.getByRole('button', { name: 'Inspect', exact: true }).click();
   await expect(atlas).toHaveAttribute('width', '35');
   const bounds = await atlas.boundingBox();

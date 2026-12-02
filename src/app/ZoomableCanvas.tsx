@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import type { ArtworkPreviewDisplay, PixelInspectionField } from '../extension-api/editor-extension';
 import { isRgbaImage, rectContains, type Rect } from '../core/rgba-image';
 import { pixelOffset, readColour, tileArtwork, type ArtworkPlacement, type ArtworkSurface, type PixelPoint } from './artwork';
@@ -19,6 +19,7 @@ export interface ZoomableCanvasProps {
   editor?: ArtworkEditor;
   preview?: ArtworkPreviewDisplay;
   outlines: readonly Outline[];
+  controls?: ReactNode;
   tileOutlineControl?: { visible: boolean; onChange: (visible: boolean) => void };
   label: string;
   idleReadout: string;
@@ -29,6 +30,7 @@ export interface ZoomableCanvasProps {
   focusPoint?: PixelPoint;
   initialCamera?: Camera | null;
   maxZoom?: number;
+  zoomScale?: number;
   onCameraChange?: (camera: Camera | null) => void;
   onVisibleRegion?: (region: Rect, zoom: number) => void;
   onPreviewPoint?: (point: PixelPoint) => void;
@@ -41,7 +43,7 @@ interface PanGesture {
 }
 
 export function ZoomableCanvas({
-  surface, viewSize, editor, preview, outlines, tileOutlineControl, label, idleReadout, readOnly = false, tileCheckerboard = false, onInspect, onInspectPoint, focusPoint, onVisibleRegion, onPreviewPoint, initialCamera = null, onCameraChange, maxZoom: zoomLimit,
+  surface, viewSize, editor, preview, outlines, controls, tileOutlineControl, label, idleReadout, readOnly = false, tileCheckerboard = false, onInspect, onInspectPoint, focusPoint, onVisibleRegion, onPreviewPoint, initialCamera = null, onCameraChange, maxZoom: zoomLimit, zoomScale = 1,
 }: ZoomableCanvasProps) {
   const viewport = useRef<HTMLDivElement>(null);
   const spaceHeld = useRef(false);
@@ -61,6 +63,7 @@ export function ZoomableCanvas({
   const [lastFocus, setLastFocus] = useState<PixelPoint | undefined>();
   const [lastNavigation, setLastNavigation] = useState<PixelPoint | undefined>();
   const hasSurface = surface !== null;
+  const hasControls = Boolean(controls || preview?.canvasControls || tileOutlineControl);
   const width = viewSize?.width ?? surface?.width ?? 1;
   const height = viewSize?.height ?? surface?.height ?? 1;
   const placements = surface?.placements;
@@ -76,7 +79,7 @@ export function ZoomableCanvas({
   );
   const leftInset = Math.min(58, size.width / 5);
   const rightInset = Math.min(16, size.width / 12);
-  const topInset = Math.min(tileOutlineControl || preview ? 46 : 16, size.height / 4);
+  const topInset = Math.min(hasControls ? 46 : 16, size.height / 4);
   const bottomInset = Math.min(16, size.height / 8);
   const focus = {
     x: (size.width + leftInset - rightInset) / 2,
@@ -149,20 +152,22 @@ export function ZoomableCanvas({
   };
 
   const wheel = useEffectEvent((event: WheelEvent, stage: HTMLDivElement) => {
-    if (event.ctrlKey || event.metaKey || event.deltaY === 0 || pan.current || editor?.strokeActive) return;
+    if (!hasSurface || event.ctrlKey || event.metaKey || event.deltaY === 0 || pan.current || editor?.strokeActive) return;
     if (event.target instanceof Element && event.target.closest('.canvas-options')) return;
     event.preventDefault();
     const bounds = stage.getBoundingClientRect();
     zoomBy(event.deltaY > 0 ? -1 : 1, { x: event.clientX - bounds.left, y: event.clientY - bounds.top });
   });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const stage = viewport.current;
     if (!stage) return;
-    const observer = new ResizeObserver(([entry]) => {
-      if (!entry) return;
-      const { width, height } = entry.contentRect;
+    const updateSize = ({ width, height }: Pick<DOMRectReadOnly, 'width' | 'height'>) => {
       setSize((current) => current.width === width && current.height === height ? current : { width, height });
+    };
+    updateSize(stage.getBoundingClientRect());
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) updateSize(entry.contentRect);
     });
     observer.observe(stage);
 
@@ -197,11 +202,10 @@ export function ZoomableCanvas({
     };
   }, [hasSurface]);
 
-  if (!surface) return null;
+  if (!surface && !hasControls) return null;
 
   const start = (event: PointerEvent<HTMLDivElement>) => {
     const stage = event.currentTarget;
-    if (event.target instanceof Element && event.target.closest('.canvas-options')) return;
     const primary = event.button === 0;
     if (primary || event.button === 1) stage.focus({ preventScroll: true });
     if (event.button === 1 || (primary && spaceHeld.current)) {
@@ -262,7 +266,7 @@ export function ZoomableCanvas({
   const position = hover ?? picked;
   const point = position && sourcePixel(position);
   const placement = point && !preview?.readOnly ? findPlacement(point) : undefined;
-  if (editor && point && !preview?.readOnly && rectContains({ x: 0, y: 0, width, height }, point.x, point.y)) {
+  if (surface && editor && point && !preview?.readOnly && rectContains({ x: 0, y: 0, width, height }, point.x, point.y)) {
     const image = placement ? tileArtwork(editor.artwork, placement.tile)
       : findClearedArea?.(point) ? undefined : surface.background;
     const local = placement ? { x: point.x - placement.rect.x, y: point.y - placement.rect.y } : point;
@@ -286,7 +290,7 @@ export function ZoomableCanvas({
     }
   }
 
-  const percent = zoom * 100;
+  const percent = zoom * zoomScale * 100;
   return (
     <div className="image-view">
       <div className="canvas-viewport" ref={viewport} role="group" aria-label="Canvas viewport" tabIndex={0}
@@ -294,12 +298,13 @@ export function ZoomableCanvas({
         onPointerEnter={() => { pointerInside.current = true; }}
         onPointerLeave={() => { pointerInside.current = false; setHover(null); }}
         onPointerDownCapture={(event) => {
+          if (!surface || event.target instanceof Element && event.target.closest('.canvas-options')) return;
           onPreviewPoint?.(viewportPoint(event));
           start(event);
-        }} onPointerMove={move} onPointerUp={stop}
+        }} onPointerMove={surface ? move : undefined} onPointerUp={stop}
         onPointerCancel={stop} onLostPointerCapture={stop}
         onAuxClick={(event) => { if (event.button === 1) event.preventDefault(); }}>
-        <div className="canvas-world" data-tile-checkerboard={tileCheckerboard} style={{
+        {surface && <div className="canvas-world" data-tile-checkerboard={tileCheckerboard} style={{
           left, top,
           visibility: size.width && size.height ? 'visible' : 'hidden',
         }}>
@@ -310,8 +315,9 @@ export function ZoomableCanvas({
           <ArtworkCanvas surface={surface} viewSize={viewSize} layers={layers} keepSource={preview?.keepSource} sourceHighlight={preview && hover && placement ? point ?? undefined : undefined}
             editor={editor} readOnly={readOnly} zoom={zoom} paths={paths} label={label} findPlacement={findPlacement}
             onInspect={onInspect} onPickPixel={preview || editor?.extensionHost.hasPixelInspector ? setPicked : undefined} />
-        </div>
-        {(tileOutlineControl || preview?.canvasControls) && <div className="canvas-options">
+        </div>}
+        {hasControls && <div className="canvas-options">
+          {controls}
           {preview?.canvasControls}
           {tileOutlineControl && <label>
             <input type="checkbox" checked={tileOutlineControl.visible}
@@ -334,12 +340,12 @@ export function ZoomableCanvas({
             {inspection.map(({ label, value }, index) => <div key={index}><dt>{label}</dt><dd>{value}</dd></div>)}
           </dl>
         </details>}
-        <div className="canvas-zoom" aria-label="Canvas zoom">
+        {surface && <div className="canvas-zoom" aria-label="Canvas zoom">
           <button type="button" aria-label="Zoom out" onClick={() => zoomBy(-1)} disabled={zoom <= minZoom}>−</button>
           <output aria-label="Zoom level">{Number(percent.toFixed(percent < 1 ? 2 : 1))}%</output>
           <button type="button" aria-label="Zoom in" onClick={() => zoomBy(1)} disabled={zoom >= maxZoom}>+</button>
           <button type="button" onClick={() => setCamera(null)} title="Fit to view (0)">Fit</button>
-        </div>
+        </div>}
       </div>
     </div>
   );

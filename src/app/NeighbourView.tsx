@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { SLOT_NAMES } from '../core/connectors';
 import { neighbourChoices, neighbourPositions, type NeighbourPosition } from '../core/neighbours';
@@ -6,9 +6,7 @@ import { rectContains, type Rect } from '../core/rgba-image';
 import { tileDimensions, type Tile, type Tileset } from '../core/tileset';
 import { validatePlacements } from '../core/validate-placements';
 import { ArtworkPreview } from './ArtworkPreview';
-import { tileArtwork } from './artwork';
 import { DiagnosticList } from './DiagnosticList';
-import { PixelCanvas } from './PixelCanvas';
 import { TileGrid } from './TileGrid';
 import { tileOutlines, type OutlineRole } from './tile-outlines';
 import type { ArtworkEditor } from './useArtworkEditor';
@@ -21,6 +19,10 @@ interface NeighbourViewProps {
   tile: Tile;
   generationTiles: readonly Tile[] | undefined;
   workingSession: WorkingSession;
+  viewportControls: ReactNode;
+  showOutlines: boolean;
+  onShowOutlines: (show: boolean) => void;
+  onOpenSource: (tileId: string) => void;
   inspectorTarget?: HTMLElement | null;
 }
 
@@ -45,7 +47,8 @@ function location(rect: Rect, centre: Rect): string {
   }
 }
 
-export function NeighbourView({ tileset, tile, editor, generationTiles, workingSession, inspectorTarget }: NeighbourViewProps) {
+export function NeighbourView({ tileset, tile, editor, generationTiles, workingSession, inspectorTarget,
+  viewportControls, showOutlines, onShowOutlines, onOpenSource }: NeighbourViewProps) {
   const { mode, shortSide } = tileset.config;
   const positions = useMemo(() => neighbourPositions(mode, tile.orientation), [mode, tile.orientation]);
   const options = useMemo(() => neighbourChoices(tileset, tile, positions), [tileset, tile, positions]);
@@ -73,8 +76,6 @@ export function NeighbourView({ tileset, tile, editor, generationTiles, workingS
     workingSession.write({ seamTile: tile.id, seamPosition: selectedPosition, seamChoices: next });
     setChoices(next);
   };
-
-  const [showOutlines, setShowOutlines] = useState(true);
 
   const context = useMemo(() => {
     const left = Math.min(0, ...positions.map(({ x }) => x));
@@ -105,7 +106,9 @@ export function NeighbourView({ tileset, tile, editor, generationTiles, workingS
     return { surface, centre, neighbours, diagnostics };
   }, [tileset, tile, positions, shortSide, choices, options]);
 
-  const active = context.neighbours.find(({ key }) => key === selectedPosition) ?? context.neighbours[0];
+  const selectedNeighbour = context.neighbours.find(({ key }) => key === selectedPosition);
+  const active = selectedNeighbour ?? context.neighbours[0];
+  const sourceTile = selectedNeighbour?.tile ?? tile;
   const generationEligible = useMemo(() => new Set(generationTiles), [generationTiles]);
   const centreEligible = generationEligible.has(tile);
   const mapMatches: Tile[] = [];
@@ -133,8 +136,6 @@ export function NeighbourView({ tileset, tile, editor, generationTiles, workingS
     return [...empty, ...tileOutlines([{ rect: context.centre, role: centreRole }, ...occupied], showOutlines)];
   }, [context, active, showOutlines]);
 
-  const previewFit = Math.min(120 / tile.pixels.width, 80 / tile.pixels.height);
-  const previewScale = previewFit >= 1 ? Math.floor(previewFit) : previewFit;
   const emptyCount = context.neighbours.filter(({ tile }) => !tile).length;
   const idleReadout = tile.id + ' · ' + positions.length + ' neighbour positions'
     + (emptyCount ? ' · ' + emptyCount + ' empty' : '')
@@ -146,7 +147,6 @@ export function NeighbourView({ tileset, tile, editor, generationTiles, workingS
       <div className="seam-source">
         <strong>{tile.id}</strong>
         <span className="muted">{tile.orientation === 'H' ? 'Horizontal' : 'Vertical'} · {tile.pixels.width} × {tile.pixels.height} px</span>
-        <div className="seam-preview"><PixelCanvas image={tileArtwork(editor.artwork, tile)} scale={previewScale} /></div>
       </div>
       <label className="seam-position">
         Position
@@ -184,6 +184,10 @@ export function NeighbourView({ tileset, tile, editor, generationTiles, workingS
         {...viewport}
         surface={context.surface}
         editor={editor}
+        controls={<>
+          {viewportControls}
+          <button type="button" title={'Open ' + sourceTile.id + ' in Atlas'} onClick={() => onOpenSource(sourceTile.id)}>Open in Atlas</button>
+        </>}
         label="Seam context artwork"
         outlines={outlines}
         initialCamera={initial.camera}
@@ -192,11 +196,12 @@ export function NeighbourView({ tileset, tile, editor, generationTiles, workingS
           seamCamera: camera && { zoom: camera.zoom, center: { ...camera.center } },
         })}
         tileCheckerboard
-        tileOutlineControl={{ visible: showOutlines, onChange: setShowOutlines }}
+        tileOutlineControl={{ visible: showOutlines, onChange: onShowOutlines }}
         idleReadout={idleReadout}
         onInspectPoint={({ x, y }) => {
           const neighbour = context.neighbours.find(({ rect }) => rectContains(rect, x, y));
           if (neighbour) selectPosition(neighbour.key);
+          else if (rectContains(context.centre, x, y)) selectPosition('');
         }}
       />}</ArtworkPreview>
       {inspectorTarget ? createPortal(inspector, inspectorTarget)
