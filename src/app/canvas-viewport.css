@@ -33,6 +33,16 @@
 
 [data-source-hidden='true'] { opacity: 0; }
 
+.artwork-surface {
+  position: relative;
+}
+
+.artwork-surface canvas {
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
 .artwork-preview-layers { position: absolute; inset: 0; pointer-events: none; }
 
 .artwork-surface canvas[data-preview-layer] {

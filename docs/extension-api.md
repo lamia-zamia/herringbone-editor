@@ -21,6 +21,22 @@ The editor closes the menu and restores focus to its trigger before calling `run
 
 `mountEditor` returns `{ refreshExtensionContext }`. After publishing a new snapshot of external data, call `refreshExtensionContext()` to refresh the artwork panels, inspection, overlays and diagnostics for the open document. The refresh preserves the current project, undo history and editor view.
 
+## Project-owned artwork
+
+A React host can use `EmbeddedEditor` from the same module. Create a document with `createArtworkDocument(project, { id, extensions, dirty })` from `src/app/artwork-document`. Use `importDocument(fileOrProjectText, signal)` to read a standalone PNG or project into the same representation. Stateful extensions need their registrations in both the artwork document and the component. Stateless extensions may be registered only in the component.
+
+```tsx
+<EmbeddedEditor document={artwork} extensions={extensions} extensionRevision={contextRevision} active={inArtworkArea} />
+```
+
+Keep the document handle for as long as its edits and undo history are needed. Give each artwork asset a stable ID unique within the host. The editor restores tab-local working settings by that ID. A hidden embedded editor retains its current workspace, camera and selection, and yields its edit shortcuts. The host owns project-level save, open and recovery, and can supply optional menus.
+
+- `read()` returns the current immutable draft, artwork and revision without composing an image. `subscribe(listener)` reports changes to that snapshot, including save points and whether a paint gesture is active. Undo can revisit an earlier revision.
+- `readTiles()` reads current samples in canonical slot order for a representable draft, and returns `null` when the layout needs repair. `readImage()` composes canonical RGBA only on demand and throws on an invalid layout. Treat all returned buffers as read-only.
+- `serialize(signal?)` captures the current revision in the existing editable project format, including incomplete layouts. It returns `{ text, revision }`. Call `markSaved(revision)` after the containing project has been saved successfully. `exportPng()` validates the layout and writes lossless PNG bytes. Pass the component's registrations to `exportPng(extensions)` if export needs to apply validators from its stateless extensions.
+
+`ReadOnlyViewport` in `src/app/read-only-viewport` accepts positioned preview layers, source dimensions, optional inspection and camera callbacks. It shares the editor's viewport and layer renderer without requiring a document or edit state. Provide a sizing container with a flex or grid layout and available height.
+
 ## Downstream setup
 
 ```bash
@@ -42,6 +58,9 @@ git submodule add https://github.com/<owner>/herringbone-editor.git herringbone-
 ## Public imports
 
 - `src/app/mount-editor`
+- `src/app/artwork-document`
+- `src/app/read-only-viewport`
+- `src/app/working-session` for opening tab-local working and extension sessions and reading and writing camera settings
 - `src/extension-api/*`
 - the pure layers `src/core`, `src/png`, `src/format-stb` and `src/generator`
 
@@ -83,7 +102,7 @@ export const example = defineExtension<readonly string[]>({
 | `tools` | One toolbar button each. A primary click on an artwork canvas tile in Atlas, Map or Seams calls `click({ tile, x, y }, state)` with tile pixel coordinates. A returned state becomes one undo step in the shared paint and authoring history. `undefined` changes nothing. |
 | `artworkPanel` | A React component mounted beside the artwork toolbar when the workspace supports painting. Its props include the open `fileName`, `contextRevision`, packed `foreground`, `secondary` and `recentColours` values and the `setPaintColour(target, rgba)` action. |
 | `artworkPreview` | A React component for alternate artwork displays. |
-| `workspaceControls` | A React component that wraps the editor and can render shared controls into the supplied header target. |
+| `workspaceControls` | A React component that wraps the editor and can render shared controls into the supplied header target. Use `active` to suspend extension shortcuts while a containing application has hidden the editor. |
 | `workspaceLabel` | Adds one extension workspace using the same viewport and artwork tools. Requires `artworkPreview`. |
 | `inspectPixel(target, state)` | Returns fields with a text `label` and `value`. The first field's value appears beside the numeric RGBA in the canvas footer on hover. Inspect or sample a pixel to read all its fields in **Pixel details**. |
 | `overlays` | `marks(tile, state, limit)` returns rectangles in tile pixels. The Atlas, Map and Seams artwork canvases draw them beneath the tile outlines as 2-pixel outlines or solid rectangles with `fill: true`. Translucent CSS colours work for either. An overlay's toolbar checkbox starts on unless `initiallyVisible` is `false`. |

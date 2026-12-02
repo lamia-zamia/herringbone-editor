@@ -13,6 +13,10 @@ export function encodeRgbaPng(image: RgbaImage): Uint8Array {
 }
 
 export function exportAtlasPng(tileset: AtlasArtworkSource, artwork: ReadonlyMap<string, RgbaImage>): Uint8Array {
+  return encodeRgbaPng(atlasImage(tileset, artwork));
+}
+
+export function atlasImage(tileset: AtlasArtworkSource, artwork: ReadonlyMap<string, RgbaImage>): RgbaImage {
   const atlas = tileset.sourceAtlas;
   const structure = inspectAtlasImage(atlas);
   if (!structure.config) throw new RangeError(structure.diagnostics.map(({ message }) => message).join(' '));
@@ -35,12 +39,12 @@ export function exportAtlasPng(tileset: AtlasArtworkSource, artwork: ReadonlyMap
       throw new RangeError(`Artwork for tile ${tileId} does not fit the imported atlas layout`);
     }
   }
-  if (artwork.size === 0) return encodeRgbaPng(atlas);
+  if (artwork.size === 0) return atlas;
   const output = { ...atlas, pixels: atlas.pixels.slice() };
   for (const [tileId, bounds] of boundsById) {
     const image = artwork.get(tileId);
     if (image) blitImage(output, image, bounds.x, bounds.y);
   }
 
-  return encodeRgbaPng(output);
+  return output;
 }

@@ -3,7 +3,7 @@ import type { Diagnostic } from '../core/diagnostic';
 import type { Tile } from '../core/tileset';
 import type { EditorExtension, OverlayMark, PixelInspectionField } from '../extension-api/editor-extension';
 import { EMPTY_ARTWORK, type DocumentSession, type DocumentStore } from './document-state';
-import { createOverlaySelector, createTileSelector, extensionFailure, extensionKey, validateWithExtensions } from './extension-host';
+import { createOverlaySelector, createTileSelector, extensionFailure, extensionKey, validateWithExtensions, withStatelessExtensions } from './extension-host';
 
 export interface RegisteredTool {
   readonly extension: EditorExtension;
@@ -29,7 +29,8 @@ export function useExtensionHost(
   );
   const draft = session?.current.draft;
   const artwork = session?.current.artwork ?? EMPTY_ARTWORK;
-  const extensionState = session?.current.extensionState;
+  const authoredState = session?.current.extensionState;
+  const extensionState = useMemo(() => authoredState && withStatelessExtensions(extensions, authoredState), [extensions, authoredState]);
   const sourceTiles = draft?.tiles;
   const config = draft?.config;
   const tiles = useMemo(() => extensions.length && sourceTiles ? sourceTiles.map((tile) => selectTile(artwork, tile)) : [], [extensions, sourceTiles, artwork, selectTile]);
@@ -65,7 +66,8 @@ export function useExtensionHost(
   const clickTool = ({ extension, tool }: RegisteredTool, tile: Tile, x: number, y: number) => {
     const active = store.getState().session;
     if (!active) return;
-    const click = active.current.extensionState.get(extension.id)?.tools.get(tool.id);
+    const instance = active.current.extensionState.get(extension.id) ?? extensionState?.get(extension.id);
+    const click = instance?.tools.get(tool.id);
     if (!click) return;
     try {
       const next = click({ tile: selectTile(active.current.artwork, tile), x, y });

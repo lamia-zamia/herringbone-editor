@@ -77,6 +77,7 @@ export function useProjectRecovery(
   currentSession: () => DocumentSession | null,
   activeId: string | undefined,
   onPersisted: (id: string) => void,
+  enabled: boolean,
 ) {
   const [recoveries, setRecoveries] = useState<RecoveryEntry[]>([]);
   const [listError, setListError] = useState<string | null>(null);
@@ -100,6 +101,7 @@ export function useProjectRecovery(
   }, []);
 
   useEffect(() => {
+    if (!enabled) return;
     let active = true;
     let latestRead = 0;
     const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('project-recovery:' + recoveryScope);
@@ -150,7 +152,7 @@ export function useProjectRecovery(
       channel?.close();
       window.removeEventListener('focus', refresh);
     };
-  }, [reportWriteError]);
+  }, [enabled, reportWriteError]);
 
   useEffect(() => {
     if (activeId === undefined) return;
@@ -188,6 +190,7 @@ export function useProjectRecovery(
   });
 
   useEffect(() => {
+    if (!enabled) return;
     const flushWhenHidden = () => { if (document.visibilityState === 'hidden') flush(); };
     const flushOnPageHide = () => flush();
     document.addEventListener('visibilitychange', flushWhenHidden);
@@ -196,7 +199,7 @@ export function useProjectRecovery(
       document.removeEventListener('visibilitychange', flushWhenHidden);
       window.removeEventListener('pagehide', flushOnPageHide);
     };
-  }, []);
+  }, [enabled]);
 
   const session = snapshot?.session;
   useEffect(() => {

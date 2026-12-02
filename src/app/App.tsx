@@ -2,10 +2,11 @@ import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { compatibleSlots } from '../core/connectors';
 import type { DiagnosticLocation } from '../core/diagnostic';
 import { rectContains } from '../core/rgba-image';
-import { SLOT_INDICES, type SlotIndex, type Tile, type Tileset } from '../core/tileset';
-import { inspectDraft } from '../format-stb/atlas-draft';
+import { SLOT_INDICES, type SlotIndex, type Tileset } from '../core/tileset';
+import { inspectDraft, type AtlasDraft } from '../format-stb/atlas-draft';
 import type { ArtworkWorkspace, EditorExtension, EditorMenu } from '../extension-api/editor-extension';
 import { ArtworkPreviewContext } from './ArtworkPreview';
+import { artworkDocumentBinding, canonicalTiles, type ArtworkDocument } from './artwork-document';
 import { atlasArtworkSurface } from './atlas-artwork-surface';
 import { tileArtwork } from './artwork';
 import { ArtworkToolbar } from './ArtworkToolbar';
@@ -25,21 +26,46 @@ import { TilesetConfigForm } from './TilesetConfigForm';
 import { useArtworkEditor } from './useArtworkEditor';
 import { useDocumentFiles } from './useDocumentFiles';
 import { useMapGeneration } from './useMapGeneration';
-import { openExtensionSession, readMapSettings, type WorkingSession } from './working-session';
+import { openExtensionSession, openWorkingSession, readMapSettings, type WorkingSession } from './working-session';
 
 const hiddenDocks = { left: false, right: false };
 const extensionWorkspaceKey = (id: string): WorkspaceView => `extension:${id}`;
 
-export function App({ extensions, menus, extensionRevision }: {
+function readWorkingView(working: WorkingSession, draft: AtlasDraft,
+  defaults: ReturnType<typeof readMapSettings>, workspaces: readonly WorkspaceView[]) {
+  const fields = working.read();
+  const tile = fields.tile === null ? null : draft.tiles.find(({ id }) => id === fields.tile) ?? draft.tiles[0];
+  return {
+    map: readMapSettings(fields, defaults, draft.config.shortSide),
+    workspace: workspaces.find((key) => key === fields.workspace) ?? 'atlas',
+    tile: tile?.id ?? null,
+    slot: tile?.id === fields.tile ? SLOT_INDICES.find((slot) => slot === fields.slot) ?? null : null,
+  } as const;
+}
+
+export function App({ extensions, menus, extensionRevision, documentHost, active = true }: {
   extensions: readonly EditorExtension[];
   menus: readonly EditorMenu[];
   extensionRevision: number;
+  documentHost?: ArtworkDocument;
+  active?: boolean;
 }) {
-  const [selectedTileId, setSelectedTileId] = useState<string | null>(null);
-  const [selectedSlot, setSelectedSlot] = useState<SlotIndex | null>(null);
-  const [workspaceView, setWorkspaceView] = useState<WorkspaceView>('atlas');
-  const [workingSession, setWorkingSession] = useState<WorkingSession>();
-  const [workingMap, setWorkingMap] = useState<ReturnType<typeof readMapSettings>>();
+  const extensionWorkspaces = extensions.filter(({ workspaceLabel, artworkPreview }) => workspaceLabel && artworkPreview);
+  const workspaces = [
+    ...WORKSPACES.map((key) => ({ key, label: WORKSPACE_DETAILS[key].label })),
+    ...extensionWorkspaces.map(({ id, workspaceLabel }) => ({ key: extensionWorkspaceKey(id), label: workspaceLabel ?? id })),
+  ];
+  const [embeddedWorking] = useState(() => documentHost && openWorkingSession(documentHost.id));
+  const [initialWorkingView] = useState(() => {
+    if (!documentHost || !embeddedWorking) return;
+    const { draft, mapSettings } = documentHost.read();
+    return readWorkingView(embeddedWorking, draft, mapSettings, workspaces.map(({ key }) => key));
+  });
+  const [selectedTileId, setSelectedTileId] = useState<string | null>(initialWorkingView?.tile ?? null);
+  const [selectedSlot, setSelectedSlot] = useState<SlotIndex | null>(initialWorkingView?.slot ?? null);
+  const [workspaceView, setWorkspaceView] = useState<WorkspaceView>(initialWorkingView?.workspace ?? 'atlas');
+  const [workingSession, setWorkingSession] = useState(embeddedWorking);
+  const [workingMap, setWorkingMap] = useState(initialWorkingView?.map);
   const [creating, setCreating] = useState(false);
   const [menuError, setMenuError] = useState<string | null>(null);
   const [preferences, setPreferences] = useState(readEditorPreferences);
@@ -48,7 +74,7 @@ export function App({ extensions, menus, extensionRevision }: {
   const [atlasDetails, setAtlasDetails] = useState<HTMLDivElement | null>(null);
   const [diagnosticFocus, setDiagnosticFocus] = useState<(DiagnosticLocation & { readonly documentId: string }) | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
-  const editor = useArtworkEditor(extensions, extensionRevision);
+  const editor = useArtworkEditor(extensions, extensionRevision, documentHost && artworkDocumentBinding(documentHost).store, active);
   const { session, artwork, extensionHost, dispatch, strokeActive, store } = editor;
   const draft = session?.current.draft;
   const mapSettings = workingMap ?? session?.current.mapSettings;
@@ -59,22 +85,21 @@ export function App({ extensions, menus, extensionRevision }: {
   const tileset = useMemo<Tileset | null>(() => base && config && tiles ? { config, tiles, sourceAtlas: base.sourceAtlas } : null, [base, config, tiles]);
   const selectedTile = tiles?.find((tile) => tile.id === selectedTileId) ?? null;
   const docks = preferences.docks[workspaceView] ?? hiddenDocks;
-  const extensionWorkspaces = extensions.filter(({ workspaceLabel, artworkPreview }) => workspaceLabel && artworkPreview);
-  const workspaces = [
-    ...WORKSPACES.map((key) => ({ key, label: WORKSPACE_DETAILS[key].label })),
-    ...extensionWorkspaces.map(({ id, workspaceLabel }) => ({ key: extensionWorkspaceKey(id), label: workspaceLabel ?? id })),
-  ];
   const activeExtension = extensionWorkspaces.find(({ id }) => extensionWorkspaceKey(id) === workspaceView);
   const artworkWorkspace: ArtworkWorkspace = workspaceView === 'atlas' || workspaceView === 'map' || workspaceView === 'seams' ? workspaceView : 'extension';
 
   useEffect(() => { writeEditorPreferences(preferences); }, [preferences]);
+  useEffect(() => {
+    if (embeddedWorking) {
+      for (const extension of extensions) extension.onWorkingSession?.(embeddedWorking.extension(extension.id));
+    }
+  }, [embeddedWorking, extensions]);
 
   const generationTiles = analysis?.generationTiles;
   const generationCandidates = useMemo(() => config && generationTiles?.some(({ orientation }) => orientation === 'H')
     && generationTiles.some(({ orientation }) => orientation === 'V') ? { config, tiles: generationTiles } : null, [config, generationTiles]);
   const previewExtension = activeExtension ?? extensions.find(({ artworkPreview }) => artworkPreview);
-  const atlasTiles = useMemo(() => activeExtension && analysis?.exportable
-    ? analysis.slots.map((slot) => (analysis.claims.get(slot) as readonly Tile[])[0] as Tile) : undefined, [analysis, activeExtension]);
+  const atlasTiles = useMemo(() => activeExtension && analysis ? canonicalTiles(analysis) : null, [analysis, activeExtension]);
   const atlas = useMemo(() => tileset && base && activeExtension ? atlasArtworkSurface(tileset, base) : undefined, [tileset, base, activeExtension]);
   const readAtlasTiles = useMemo(() => activeExtension && atlasTiles && config ? () => ({
     config, tiles: atlasTiles.map((tile) => ({ ...tile, pixels: tileArtwork(artwork, tile) })),
@@ -86,7 +111,7 @@ export function App({ extensions, menus, extensionRevision }: {
   const previewContext = useMemo(() => Preview ? {
     Preview, workspace: artworkWorkspace, fileName, atlas, readAtlasTiles, contextRevision: extensionRevision,
   } : null, [Preview, artworkWorkspace, fileName, atlas, readAtlasTiles, extensionRevision]);
-  const generation = useMapGeneration(generationCandidates, mapSettings, workspaceView === 'map' && !creating);
+  const generation = useMapGeneration(generationCandidates, mapSettings, active && workspaceView === 'map' && !creating);
   const candidateStatus = !generationCandidates
     ? 'Map preview needs at least one horizontal and one vertical tile with in-range connector labels.'
     : analysis?.exportable ? '' : 'Draft preview is using ' + generationCandidates.tiles.length + ' of ' + (tiles?.length ?? 0)
@@ -99,19 +124,18 @@ export function App({ extensions, menus, extensionRevision }: {
   };
 
   const files = useDocumentFiles(extensions, store, session, strokeActive, (project, working) => {
-    const fields = working.read();
+    const view = readWorkingView(working, project.draft, project.mapSettings, workspaces.map(({ key }) => key));
     setWorkingSession(working);
-    setWorkingMap(readMapSettings(fields, project.mapSettings, project.draft.config.shortSide));
-    setWorkspaceView(workspaces.find(({ key }) => key === fields.workspace)?.key ?? 'atlas');
-    const tile = fields.tile === null ? null : project.draft.tiles.find(({ id }) => id === fields.tile) ?? project.draft.tiles[0];
-    setSelectedTileId(tile?.id ?? null);
-    setSelectedSlot(tile?.id === fields.tile ? SLOT_INDICES.find((slot) => slot === fields.slot) ?? null : null);
+    setWorkingMap(view.map);
+    setWorkspaceView(view.workspace);
+    setSelectedTileId(view.tile);
+    setSelectedSlot(view.slot);
     setCreating(false);
-  });
+  }, !documentHost);
   const { recoveries, recoveryError, fileError } = files;
   const lastRecovery = recoveries[0];
   const extensionErrors = extensionHost.validation.some(({ severity }) => severity === 'error');
-  const footerDiagnostics = [...files.diagnostics, ...extensionHost.validation, ...extensionHost.diagnostics];
+  const footerDiagnostics = [...(documentHost?.diagnostics ?? []), ...files.diagnostics, ...extensionHost.validation, ...extensionHost.diagnostics];
 
   const highlightedTileIds = useMemo(() => {
     if (!tileset || !selectedTile || selectedSlot === null) return new Set<string>();
@@ -162,20 +186,21 @@ export function App({ extensions, menus, extensionRevision }: {
 
   const content = (
     <ArtworkPreviewContext.Provider value={previewContext}>
-    <div className="app" data-theme={preferences.theme} data-workspace={showWorkspace ? workspaceView : 'start'}
-      onDragOver={(event) => event.preventDefault()} onDrop={dropFile}>
-      <EditorChrome fileName={session?.fileName} hasDocument={Boolean(session)} dirty={Boolean(session && isDirty(session))} canSave={files.canSave}
+    <div className="app" data-embedded={Boolean(documentHost) || undefined} hidden={!active} data-theme={preferences.theme}
+      data-workspace={showWorkspace ? workspaceView : 'start'}
+      onDragOver={documentHost ? undefined : (event) => event.preventDefault()} onDrop={documentHost ? undefined : dropFile}>
+      <EditorChrome standalone={!documentHost} fileName={session?.fileName} hasDocument={Boolean(session)} dirty={Boolean(session && isDirty(session))} canSave={files.canSave}
         canExport={Boolean(analysis?.exportable && !extensionErrors)}
         canRestore={!draft && Boolean(lastRecovery)} workspace={workspaceView} workspaces={workspaces} theme={preferences.theme} docks={docks} editor={editor}
         onOpen={() => fileInput.current?.click()} onNew={startTemplate} onSave={() => void files.save()} onExport={files.exportPng} onRestore={() => void files.load()}
         onWorkspace={changeWorkspace} onTheme={(theme) => setPreferences((previous) => ({ ...previous, theme }))}
         onToggleDock={toggleDock} menus={menus} onMenuError={setMenuError} />
-      <input ref={fileInput} type="file" accept=".png,.json,image/png,application/json" hidden
+      {!documentHost && <input ref={fileInput} type="file" accept=".png,.json,image/png,application/json" hidden
         onChange={(event) => {
           const file = event.target.files?.[0];
           event.target.value = '';
           if (file) void files.load(file);
-        }} />
+        }} />}
       {showWorkspace && (
         <div className="workspace-bar">
           <button type="button" className="dock-toggle" aria-label="Tile browser" aria-pressed={docks.left} aria-controls="tile-browser-dock"
@@ -336,7 +361,7 @@ export function App({ extensions, menus, extensionRevision }: {
     </div>
     </ArtworkPreviewContext.Provider>
   );
-  return WorkspaceControls && controlSettings ? <WorkspaceControls fileName={fileName} workspace={artworkWorkspace}
+  return WorkspaceControls && controlSettings ? <WorkspaceControls fileName={fileName} workspace={artworkWorkspace} active={active}
     settings={controlSettings} contextRevision={extensionRevision}
-    controlsTarget={showWorkspace ? workspaceControls : null}>{content}</WorkspaceControls> : content;
+    controlsTarget={active && showWorkspace ? workspaceControls : null}>{content}</WorkspaceControls> : content;
 }

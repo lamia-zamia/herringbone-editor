@@ -3,21 +3,15 @@ import type { Diagnostic } from '../core/diagnostic';
 import type { TilesetConfig } from '../core/tileset';
 import type { EditorExtension } from '../extension-api/editor-extension';
 import { createAtlasTemplate, exportDraftPng, openDraft } from '../format-stb/atlas-draft';
-import { EMPTY_ARTWORK, isDirty, type DocumentSession, type DocumentStore } from './document-state';
-import { readExtensionData, writeExtensionData, type ExtensionData } from './extension-host';
+import { encodeProject, openDocumentSession, projectSnapshot } from './document-file-state';
+import { isDirty, type DocumentSession, type DocumentStore } from './document-state';
+import { writeExtensionData, type ExtensionData } from './extension-host';
 import { importDocument } from './import-document';
 import { defaultMapSettings } from './map-settings';
-import { prepareProjectSerialization, type ProjectDocument, type ProjectSnapshot } from './project-file';
+import type { ProjectDocument } from './project-file';
 import { holdRecovery, preferRecovery, readRecentRecoveries, readRecovery, type RecoveryEntry } from './project-recovery';
-import { requestWorker } from './request-worker';
 import { useProjectRecovery, type RecoverySnapshot } from './useProjectRecovery';
 import { openWorkingSession, type WorkingSession } from './working-session';
-
-function projectSnapshot(session: DocumentSession, extensionData: ExtensionData): ProjectSnapshot {
-  const { draft, artwork, mapSettings } = session.current;
-  const base = draft.base.nextTileId === session.nextTileId ? draft.base : { ...draft.base, nextTileId: session.nextTileId };
-  return { fileName: session.fileName, draft: base === draft.base ? draft : { ...draft, base }, artwork, mapSettings, extensionData };
-}
 
 function recoverySnapshot(session: DocumentSession, extensionData: ExtensionData): RecoverySnapshot {
   return { session, entry: { id: session.id, fileName: session.fileName, dirty: isDirty(session) }, project: projectSnapshot(session, extensionData) };
@@ -32,15 +26,8 @@ function download(fileName: string, blob: Blob): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function encodeProject(snapshot: ProjectSnapshot, signal: AbortSignal): Promise<Blob> {
-  return requestWorker(
-    () => new Worker(new URL('./save-project.worker.ts', import.meta.url), { type: 'module' }),
-    prepareProjectSerialization(snapshot), signal, 'project save',
-  );
-}
-
 export function useDocumentFiles(extensions: readonly EditorExtension[], store: DocumentStore, session: DocumentSession | null,
-  strokeActive: boolean, onOpened: (project: ProjectDocument, workingSession: WorkingSession) => void) {
+  strokeActive: boolean, onOpened: (project: ProjectDocument, workingSession: WorkingSession) => void, standalone: boolean) {
   const [diagnostics, setDiagnostics] = useState<readonly Diagnostic[]>([]);
   const [fileError, setFileError] = useState<string | null>(null);
   const opening = useRef<AbortController | null>(null);
@@ -49,18 +36,18 @@ export function useDocumentFiles(extensions: readonly EditorExtension[], store: 
   const workingSession = useRef<WorkingSession | null>(null);
   const extensionState = session?.current.extensionState;
   const unknown = session?.unknownExtensionData;
-  const serialized = useMemo(() => extensionState && unknown ? writeExtensionData(extensions, extensionState, unknown) : null,
-    [extensions, extensionState, unknown]);
+  const serialized = useMemo(() => standalone && extensionState && unknown ? writeExtensionData(extensions, extensionState, unknown) : null,
+    [extensions, extensionState, unknown, standalone]);
   const extensionData = serialized?.data;
   const snapshot = useMemo(() => session && extensionData ? recoverySnapshot(session, extensionData) : null, [session, extensionData]);
   const { recoveries, error: recoveryError, persist, discard } = useProjectRecovery(
-    snapshot, strokeActive, () => store.getState().session, session?.id,
+    snapshot, strokeActive, () => store.getState().session, standalone ? session?.id : undefined,
     (id) => {
       if (workingSession.current?.documentId === id) workingSession.current.saved();
       if (recoverySource.current?.documentId !== id) return;
       recoverySource.current.release();
       recoverySource.current = null;
-    },
+    }, standalone,
   );
 
   useEffect(() => () => {
@@ -79,7 +66,8 @@ export function useDocumentFiles(extensions: readonly EditorExtension[], store: 
 
   const open = async (project: ProjectDocument, sourceDiagnostics: readonly Diagnostic[], signal: AbortSignal,
     recovery?: { entry: RecoveryEntry; release: () => void }, isNew = false) => {
-    const extensionProject = readExtensionData(extensions, project.extensionData);
+    const id = crypto.randomUUID();
+    const opened = openDocumentSession(project, extensions, id, isNew || recovery?.entry.dirty === true, recovery !== undefined);
     const active = store.getState().session;
     if (active && isDirty(active)) {
       if (!window.confirm('You have unsaved changes to ' + active.fileName + '. Replace this document?')) return;
@@ -102,25 +90,13 @@ export function useDocumentFiles(extensions: readonly EditorExtension[], store: 
     }
     signal.throwIfAborted();
     saving.current?.abort();
-    const id = crypto.randomUUID();
     const working = openWorkingSession(id, recovery?.entry.id);
     workingSession.current = working;
     recoverySource.current?.release();
     recoverySource.current = recovery ? { documentId: id, release: recovery.release } : null;
-    store.dispatch({
-      type: 'open',
-      session: {
-        id,
-        fileName: project.fileName,
-        unknownExtensionData: extensionProject.unknown,
-        untouchedRecovery: recovery !== undefined,
-        savedRevision: isNew || recovery?.entry.dirty ? null : 0,
-        nextTileId: project.draft.base.nextTileId ?? 0,
-        current: { draft: project.draft, artwork: EMPTY_ARTWORK, extensionState: extensionProject.state, mapSettings: project.mapSettings, revision: 0 },
-      },
-    });
+    store.dispatch({ type: 'open', session: opened.session });
     if (recovery) preferRecovery(recovery.entry.id);
-    setDiagnostics([...sourceDiagnostics, ...extensionProject.diagnostics]);
+    setDiagnostics([...sourceDiagnostics, ...opened.diagnostics]);
     setFileError(null);
     onOpened(project, working);
     for (const extension of extensions) {

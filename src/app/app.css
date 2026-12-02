@@ -82,6 +82,8 @@ input[type='number'], input[type='text'], select {
 
 .app[data-theme='light'] { color-scheme: light; }
 .app[data-theme='dark'] { color-scheme: dark; }
+.app[data-embedded] { height: 100%; min-height: 0; }
+.app[hidden] { display: none; }
 
 .app [hidden] { display: none !important; }
 
@@ -385,16 +387,6 @@ summary { cursor: pointer; }
   border-top: 1px solid var(--line);
   background: var(--shell);
   font-size: 12px;
-}
-
-.artwork-surface {
-  position: relative;
-}
-
-.artwork-surface canvas {
-  width: 100%;
-  height: 100%;
-  touch-action: none;
 }
 
 .artwork-overlays {

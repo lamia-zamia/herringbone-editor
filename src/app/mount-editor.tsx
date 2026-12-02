@@ -1,7 +1,8 @@
-import { StrictMode } from 'react';
+import { StrictMode, useLayoutEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { checkExtensionIds, checkMenus, type EditorExtension, type EditorMenu } from '../extension-api/editor-extension';
 import { App } from './App';
+import { artworkDocumentBinding, type ArtworkDocument } from './artwork-document';
 import { openExtensionSession } from './working-session';
 import './app.css';
 
@@ -23,4 +24,22 @@ export function mountEditor(extensions: readonly EditorExtension[], menus: reado
   let extensionRevision = 0;
   render(extensionRevision);
   return { refreshExtensionContext: () => render(++extensionRevision) };
+}
+
+const noMenus: readonly EditorMenu[] = [];
+
+export function EmbeddedEditor({ document, extensions, extensionRevision = 0, active = true, menus = noMenus }: {
+  document: ArtworkDocument;
+  extensions: readonly EditorExtension[];
+  extensionRevision?: number;
+  active?: boolean;
+  menus?: readonly EditorMenu[];
+}) {
+  useLayoutEffect(() => {
+    checkExtensionIds(extensions);
+    for (const extension of extensions) extension.onSession?.(openExtensionSession(extension.id));
+  }, [extensions]);
+  useLayoutEffect(() => { checkMenus(menus); }, [menus]);
+  return <App key={artworkDocumentBinding(document).mountKey} documentHost={document} extensions={extensions} menus={menus}
+    extensionRevision={extensionRevision} active={active} />;
 }

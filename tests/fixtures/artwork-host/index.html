@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Artwork host test</title>
+    <style>
+      #root { height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+      .host-viewport.app { display: flex; height: 100%; min-height: 0; }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module">
+      import { createElement, useState, useSyncExternalStore } from 'react';
+      import { createRoot } from 'react-dom/client';
+      import { createArtworkDocument, importDocument } from '../../../src/app/artwork-document';
+      import { EmbeddedEditor } from '../../../src/app/mount-editor';
+      import { ReadOnlyViewport } from '../../../src/app/read-only-viewport';
+      import { defineExtension } from '../../../src/extension-api/editor-extension';
+
+      const request = await fetch('../atlas/corner-full.png');
+      const { document: project } = await importDocument(new File([await request.blob()], 'corner.png'), new AbortController().signal);
+      const artwork = createArtworkDocument(project, { id: 'embedded:corner' });
+      const extensions = [defineExtension({
+        id: 'embedded-inspector',
+        inspectPixel: ({ tile }) => [{ label: 'Host artwork', value: tile.id }],
+      })];
+      const size = { width: 40, height: 20 };
+      const preview = {
+        layers: [{
+          image: { width: 1, height: 1, pixels: new Uint8Array([0, 20, 40, 255]) },
+          bounds: { x: 0, y: 0, ...size },
+          inspectPixel: () => [{ label: 'Material', value: 'Test layer' }],
+        }],
+      };
+
+      function Host() {
+        const [active, setActive] = useState(true);
+        const [serialized, setSerialized] = useState(false);
+        const { dirty } = useSyncExternalStore(artwork.subscribe, artwork.read);
+        return [
+          createElement('header', { key: 'host' },
+            createElement('button', { onClick: () => setActive(!active) }, active ? 'Show viewer' : 'Show artwork'),
+            createElement('button', { onClick: async () => {
+              const { text, revision } = await artwork.serialize();
+              artwork.markSaved(revision);
+              setSerialized(JSON.parse(text).format === 'herringbone-wang-project');
+            } }, 'Save host project'),
+            createElement('output', { 'aria-label': 'Host dirty state' }, dirty ? 'Unsaved artwork' : 'Saved artwork'),
+            createElement('output', { 'aria-label': 'Embedded snapshot' }, serialized ? 'Serialized' : '')),
+          createElement(EmbeddedEditor, { key: 'editor', document: artwork, extensions, active }),
+          !active && createElement('div', { key: 'viewer', className: 'host-viewport app' },
+            createElement(ReadOnlyViewport, { viewSize: size, label: 'Read-only frame', idleReadout: 'World coordinates', preview })),
+        ];
+      }
+
+      createRoot(document.querySelector('#root')).render(createElement(Host));
+    </script>
+  </body>
+</html>

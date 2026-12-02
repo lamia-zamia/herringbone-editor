@@ -4,7 +4,7 @@ import { blitImage, isRgbaImage, rectFitsImage, type RgbaImage } from '../core/r
 import {
   isBoundedTileList, isTileConstraints, isTileIdCursor, SLOT_INDICES, tileDimensions, validateConfig, type Tile, type Tileset, type TilesetConfig,
 } from '../core/tileset';
-import { encodeRgbaPng, exportAtlasPng } from './export-atlas';
+import { atlasImage, encodeRgbaPng } from './export-atlas';
 import { writeHeader } from './header';
 import { atlasLayout, atlasSlotId, enumerateSlots, layoutBudgetError, type AtlasLayout, type AtlasSlot } from './layout';
 
@@ -215,7 +215,11 @@ export function rebuildAtlas(draft: AtlasDraft, artwork: ReadonlyMap<string, Rgb
 }
 
 export function exportDraftPng(draft: AtlasDraft, artwork: ReadonlyMap<string, RgbaImage>): Uint8Array {
+  return encodeRgbaPng(draftImage(draft, artwork));
+}
+
+export function draftImage(draft: AtlasDraft, artwork: ReadonlyMap<string, RgbaImage>): RgbaImage {
   const analysis = inspectDraft(draft);
-  if (analysis.canKeepSource) return exportAtlasPng(draft.base, artwork);
-  return encodeRgbaPng(renderDraft(draft, analysis, artwork, false).sourceAtlas);
+  if (analysis.canKeepSource) return atlasImage(draft.base, artwork);
+  return renderDraft(draft, analysis, artwork, false).sourceAtlas;
 }

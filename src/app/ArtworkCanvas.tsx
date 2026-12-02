@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef, type PointerEvent } from 'react';
 import { blitImage, rectContains, type Rect, type RgbaImage } from '../core/rgba-image';
 import type { ArtworkPreviewLayer, OverlayMark } from '../extension-api/editor-extension';
 import { pixelOffset, readColour, tileArtwork, type Artwork, type ArtworkPlacement, type ArtworkSurface, type PixelPoint } from './artwork';
+import { EMPTY_ARTWORK } from './document-state';
 import { context2d, displayImageData } from './paint-image';
 import { PreviewLayerCanvas } from './PreviewLayerCanvas';
 import type { ArtworkEditor } from './useArtworkEditor';
@@ -16,7 +17,7 @@ export interface Outline {
 interface ArtworkCanvasProps {
   readonly surface: ArtworkSurface;
   readonly viewSize?: Pick<ArtworkSurface, 'width' | 'height'>;
-  readonly editor: ArtworkEditor;
+  readonly editor?: ArtworkEditor;
   readonly keepSource?: boolean;
   readonly layers?: readonly ArtworkPreviewLayer[];
   readonly sourceHighlight?: PixelPoint;
@@ -164,13 +165,15 @@ export function ArtworkCanvas({ surface, viewSize, editor, layers, keepSource, s
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const lastDraw = useRef<{ surface: ArtworkSurface; artwork: Artwork; guidesOnly: boolean } | null>(null);
   const gesture = useRef<Gesture | null>(null);
-  const { artwork, colour, secondaryColour, tool, dispatch, selection, setPaintColour, rememberPaintColour, extensionHost } = editor;
+  const artwork = editor?.artwork ?? EMPTY_ARTWORK;
+  const dispatch = editor?.dispatch;
+  const selection = editor?.selection;
   const { width, height } = surface;
 
   useLayoutEffect(() => () => {
     const active = gesture.current;
     gesture.current = null;
-    if (active && active.tool !== 'select') dispatch({ type: 'finish' });
+    if (active && active.tool !== 'select') dispatch?.({ type: 'finish' });
   }, [dispatch, surface]);
 
   const guidesOnly = Boolean(keepSource && layers !== undefined);
@@ -192,7 +195,7 @@ export function ArtworkCanvas({ surface, viewSize, editor, layers, keepSource, s
       rectanglePath(selection.rect, rect.x, rect.y),
     ).join('');
   }, [surface, selection, readOnly]);
-  const brushTile = !readOnly && layers && editor.strokeActive && sourceHighlight && findPlacement(sourceHighlight);
+  const brushTile = !readOnly && layers && editor?.strokeActive && sourceHighlight && findPlacement(sourceHighlight);
   let brushFill = 'none';
   if (brushTile && sourceHighlight) {
     const image = tileArtwork(artwork, brushTile.tile);
@@ -204,15 +207,16 @@ export function ArtworkCanvas({ surface, viewSize, editor, layers, keepSource, s
     const { placement: { tile, rect }, anchor } = active;
     if (active.tool !== 'select') {
       const visible = point.x >= 0 && point.x < width && point.y >= 0 && point.y < height;
-      dispatch({ type: 'drag', point: visible && rectContains(rect, point.x, point.y) ? localPoint(point, rect) : null });
+      dispatch?.({ type: 'drag', point: visible && rectContains(rect, point.x, point.y) ? localPoint(point, rect) : null });
     } else {
       const visible = { x: Math.max(0, Math.min(width - 1, point.x)), y: Math.max(0, Math.min(height - 1, point.y)) };
-      dispatch({ type: 'select', selection: { tileId: tile.id, rect: selectionRect(anchor, localPoint(visible, rect), rect) } });
+      dispatch?.({ type: 'select', selection: { tileId: tile.id, rect: selectionRect(anchor, localPoint(visible, rect), rect) } });
     }
   };
 
   const start = (event: PointerEvent<HTMLCanvasElement>) => {
-    if ((event.button !== 0 && event.button !== 2) || gesture.current) return;
+    if (!editor || readOnly || (event.button !== 0 && event.button !== 2) || gesture.current) return;
+    const { colour, secondaryColour, tool, dispatch, setPaintColour, rememberPaintColour, extensionHost } = editor;
     const secondary = event.button === 2;
     const sampling = event.altKey || tool === 'eyedropper';
     if (secondary && !sampling && tool !== 'pencil' && tool !== 'fill' && tool !== 'eraser') return;
@@ -258,12 +262,14 @@ export function ArtworkCanvas({ surface, viewSize, editor, layers, keepSource, s
     if (active?.pointerId !== event.pointerId) return;
     if (useLastPoint) updateGesture(active, sourcePixel(pointerPosition(event.currentTarget, event)));
     gesture.current = null;
-    if (active.tool !== 'select') dispatch({ type: 'finish' });
+    if (active.tool !== 'select') dispatch?.({ type: 'finish' });
   };
 
   return (
-    <div className="artwork-surface" style={{ width: width * zoom, height: height * zoom }}>
-      <canvas
+    <div className="artwork-surface" style={{ width: (editor ? width : viewSize?.width ?? width) * zoom,
+      height: (editor ? height : viewSize?.height ?? height) * zoom }}
+      role={editor ? undefined : 'img'} aria-label={editor ? undefined : label}>
+      {editor && <canvas
         ref={canvasRef}
         width={width}
         height={height}
@@ -283,7 +289,7 @@ export function ArtworkCanvas({ surface, viewSize, editor, layers, keepSource, s
         onPointerCancel={(event) => stop(event, false)}
         onLostPointerCapture={(event) => stop(event, false)}
         onContextMenu={(event) => event.preventDefault()}
-      />
+      />}
       {layers && <div className="artwork-preview-layers" style={{ clipPath: previewClip }}>
         {layers.map((layer) => <PreviewLayerCanvas key={layer.bounds.x + ':' + layer.bounds.y} layer={layer} zoom={zoom} />)}
       </div>}

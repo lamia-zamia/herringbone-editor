@@ -20,6 +20,45 @@ test.afterAll(async () => {
   await server.close();
 });
 
+test('hosts one artwork history and save point while reusing the viewport for a read-only surface', async ({ page }) => {
+  await page.goto(new URL('../artwork-host/', fixtureUrl).href);
+  const atlas = page.getByRole('img', { name: 'Tileset atlas artwork' });
+  const dirty = page.getByRole('status', { name: 'Host dirty state' });
+  const zoom = page.getByLabel('Zoom level');
+  await expect(atlas).toBeVisible();
+  await expect(page.getByRole('button', { name: 'File', exact: true })).toHaveCount(0);
+  await page.keyboard.press('b');
+  const position = await atlas.evaluate((canvas: HTMLCanvasElement) => {
+    const zoom = canvas.getBoundingClientRect().width / canvas.width;
+    return { x: 2.5 * zoom, y: 4.5 * zoom };
+  });
+  await atlas.click({ position });
+  await expect(dirty).toHaveText('Unsaved artwork');
+  await expect(page.getByTitle('Host artwork · H0')).toBeVisible();
+  await page.getByRole('button', { name: 'Save host project' }).click();
+  await expect(page.getByRole('status', { name: 'Embedded snapshot' })).toHaveText('Serialized');
+  await expect(dirty).toHaveText('Saved artwork');
+  await page.getByRole('button', { name: 'Zoom in' }).click();
+  const artworkZoom = await zoom.textContent();
+
+  await page.getByRole('button', { name: 'Show viewer' }).click();
+  await expect(atlas).toBeHidden();
+  const viewer = page.getByRole('img', { name: 'Read-only frame' });
+  await viewer.click();
+  await expect(page.getByTitle('Material · Test layer')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Pencil', exact: true })).toHaveCount(0);
+  await page.keyboard.press('Control+z');
+  await expect(dirty).toHaveText('Saved artwork');
+
+  await page.getByRole('button', { name: 'Show artwork' }).click();
+  await expect(atlas).toBeVisible();
+  await expect(zoom).toHaveText(artworkZoom ?? '');
+  await page.keyboard.press('Control+z');
+  await expect(dirty).toHaveText('Unsaved artwork');
+  await page.keyboard.press('Control+y');
+  await expect(dirty).toHaveText('Saved artwork');
+});
+
 for (const [invalid, message] of [
   ['id', 'Invalid menu ID "invalid id".'],
   ['duplicate-id', 'Duplicate menu ID "test-menu". IDs must be unique.'],

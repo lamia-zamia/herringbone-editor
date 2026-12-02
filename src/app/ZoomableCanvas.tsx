@@ -11,11 +11,12 @@ const MAX_DISPLAY_SIDE = 16384;
 const MIN_ZOOM = 1 / 32;
 const MAX_ZOOM = 64;
 const ZOOM_STEPS: readonly number[] = [MIN_ZOOM, 1 / 16, 1 / 8, 1 / 4, 1 / 3, 1 / 2, 2 / 3, 1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, MAX_ZOOM, 96, 128];
+const noMarks = new Map();
 
 export interface ZoomableCanvasProps {
   surface: ArtworkSurface | null;
   viewSize?: Pick<ArtworkSurface, 'width' | 'height'>;
-  editor: ArtworkEditor;
+  editor?: ArtworkEditor;
   preview?: ArtworkPreviewDisplay;
   outlines: readonly Outline[];
   tileOutlineControl?: { visible: boolean; onChange: (visible: boolean) => void };
@@ -66,12 +67,12 @@ export function ZoomableCanvas({
   const clearedAreas = surface?.clearedAreas;
   const findPlacement = useMemo(() => indexRects(placements ?? [], ({ rect }) => rect), [placements]);
   const findClearedArea = useMemo(() => clearedAreas && indexRects(clearedAreas, (rect) => rect), [clearedAreas]);
-  const { marks, overlaysLimited } = editor.extensionHost;
+  const { marks, overlaysLimited } = editor?.extensionHost ?? { marks: noMarks, overlaysLimited: false };
   const layers = useMemo(() => preview?.layers?.filter(({ image, bounds }) =>
     bounds.width > 0 && bounds.height > 0 && isRgbaImage(image)), [preview?.layers]);
   const hasPreview = layers !== undefined;
   const { paths, limited } = useMemo(
-    () => artworkOverlayPaths(placements ?? [], hasPreview ? new Map() : marks, outlines), [placements, hasPreview, marks, outlines],
+    () => artworkOverlayPaths(placements ?? [], hasPreview ? noMarks : marks, outlines), [placements, hasPreview, marks, outlines],
   );
   const leftInset = Math.min(58, size.width / 5);
   const rightInset = Math.min(16, size.width / 12);
@@ -148,7 +149,7 @@ export function ZoomableCanvas({
   };
 
   const wheel = useEffectEvent((event: WheelEvent, stage: HTMLDivElement) => {
-    if (event.ctrlKey || event.metaKey || event.deltaY === 0 || pan.current || editor.strokeActive) return;
+    if (event.ctrlKey || event.metaKey || event.deltaY === 0 || pan.current || editor?.strokeActive) return;
     if (event.target instanceof Element && event.target.closest('.canvas-options')) return;
     event.preventDefault();
     const bounds = stage.getBoundingClientRect();
@@ -169,7 +170,7 @@ export function ZoomableCanvas({
     const keyDown = (event: KeyboardEvent) => {
       if (event.altKey || event.ctrlKey || event.metaKey || event.defaultPrevented) return;
       if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable]')) return;
-      if (!pointerInside.current && !stage.contains(document.activeElement)) return;
+      if ((!pointerInside.current && !stage.contains(document.activeElement)) || !stage.getClientRects().length) return;
       if (event.code === 'Space') {
         if (event.target instanceof HTMLElement && event.target.closest('button, a')
           && !(pointerInside.current && event.target.closest('.workspace-tools'))) return;
@@ -206,7 +207,7 @@ export function ZoomableCanvas({
     if (event.button === 1 || (primary && spaceHeld.current)) {
       event.preventDefault();
       event.stopPropagation();
-      if (pan.current || editor.strokeActive) return;
+      if (pan.current || editor?.strokeActive) return;
       pan.current = {
         pointerId: event.pointerId,
         start: { x: event.clientX, y: event.clientY },
@@ -218,13 +219,13 @@ export function ZoomableCanvas({
       return;
     }
 
-    if (primary && preview && (readOnly || editor.tool === 'inspect')) setPicked(viewportPoint(event));
-    const inspect = primary && !event.altKey && onInspectPoint && (readOnly || editor.tool === 'inspect');
+    if (primary && preview && (readOnly || editor?.tool === 'inspect')) setPicked(viewportPoint(event));
+    const inspect = primary && !event.altKey && onInspectPoint && (readOnly || editor?.tool === 'inspect');
     if (inspect) {
       const point = sourcePixel(viewportPoint(event));
       if (rectContains({ x: 0, y: 0, width, height }, point.x, point.y)) {
         onInspectPoint(point);
-        if (editor.extensionHost.hasPixelInspector) setPicked(point);
+        if (editor?.extensionHost.hasPixelInspector) setPicked(point);
       }
     }
     if (readOnly || inspect) event.stopPropagation();
@@ -261,7 +262,7 @@ export function ZoomableCanvas({
   const position = hover ?? picked;
   const point = position && sourcePixel(position);
   const placement = point && !preview?.readOnly ? findPlacement(point) : undefined;
-  if (point && !preview?.readOnly && rectContains({ x: 0, y: 0, width, height }, point.x, point.y)) {
+  if (editor && point && !preview?.readOnly && rectContains({ x: 0, y: 0, width, height }, point.x, point.y)) {
     const image = placement ? tileArtwork(editor.artwork, placement.tile)
       : findClearedArea?.(point) ? undefined : surface.background;
     const local = placement ? { x: point.x - placement.rect.x, y: point.y - placement.rect.y } : point;
@@ -308,7 +309,7 @@ export function ZoomableCanvas({
           ))}
           <ArtworkCanvas surface={surface} viewSize={viewSize} layers={layers} keepSource={preview?.keepSource} sourceHighlight={preview && hover && placement ? point ?? undefined : undefined}
             editor={editor} readOnly={readOnly} zoom={zoom} paths={paths} label={label} findPlacement={findPlacement}
-            onInspect={onInspect} onPickPixel={preview || editor.extensionHost.hasPixelInspector ? setPicked : undefined} />
+            onInspect={onInspect} onPickPixel={preview || editor?.extensionHost.hasPixelInspector ? setPicked : undefined} />
         </div>
         {(tileOutlineControl || preview?.canvasControls) && <div className="canvas-options">
           {preview?.canvasControls}

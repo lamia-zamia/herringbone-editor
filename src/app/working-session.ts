@@ -30,7 +30,7 @@ function readTabRecovery(): TabRecovery {
     const parsed: unknown = stored && JSON.parse(stored);
     if (isSettingsRecord(parsed)) {
       const sessions = isSettingsRecord(parsed.sessions) ? Object.fromEntries(Object.entries(parsed.sessions).filter(
-        (entry): entry is [string, Fields] => /^[0-9a-f-]{36}$/i.test(entry[0]) && isSettingsRecord(entry[1]),
+        (entry): entry is [string, Fields] => entry[0].length > 0 && entry[0].length <= 1024 && isSettingsRecord(entry[1]),
       )) : {};
       return tabRecovery = {
         preferred: typeof parsed.preferred === 'string' ? parsed.preferred : undefined,
@@ -92,7 +92,8 @@ export function openWorkingSession(documentId: string, recoveredId?: string) {
   const tab = readTabRecovery();
   const extensions = new Map<string, ExtensionUiSettings>();
   let sourceId = recoveredId;
-  let fields = (sourceId && tab.sessions[sourceId]) || {};
+  const storedId = sourceId ?? documentId;
+  let fields = Object.hasOwn(tab.sessions, storedId) ? tab.sessions[storedId] ?? {} : {};
   const write = (patch: Fields) => {
     fields = { ...fields, ...patch };
     const entries = Object.entries(tab.sessions).filter(([id]) => id !== documentId && id !== sourceId);

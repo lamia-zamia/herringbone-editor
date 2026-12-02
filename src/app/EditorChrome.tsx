@@ -10,6 +10,7 @@ const DOCK_NAMES = { left: 'Tile browser', right: 'Inspector' } as const;
 const SOURCE_CODE = 'https://github.com/lamia-zamia/herringbone-editor';
 
 interface EditorChromeProps {
+  standalone: boolean;
   fileName?: string;
   hasDocument: boolean;
   dirty: boolean;
@@ -34,7 +35,7 @@ interface EditorChromeProps {
 }
 
 export function EditorChrome({
-  fileName, hasDocument, dirty, canSave, canExport, canRestore, workspace, workspaces, theme, docks, editor, menus,
+  standalone, fileName, hasDocument, dirty, canSave, canExport, canRestore, workspace, workspaces, theme, docks, editor, menus,
   onOpen, onNew, onSave, onExport, onRestore, onWorkspace, onTheme, onToggleDock, onMenuError,
 }: EditorChromeProps) {
   const id = useId();
@@ -43,7 +44,7 @@ export function EditorChrome({
   const [openMenu, setOpenMenu] = useState<string | null>(null);
 
   const fileShortcut = useEffectEvent((event: globalThis.KeyboardEvent) => {
-    if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+    if (event.defaultPrevented || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
     const key = event.key.toLowerCase();
     if (key === 'o' || (key === 's' && hasDocument)) {
       event.preventDefault();
@@ -54,10 +55,11 @@ export function EditorChrome({
   });
 
   useEffect(() => {
+    if (!standalone) return;
     const keydown = (event: globalThis.KeyboardEvent) => fileShortcut(event);
     document.addEventListener('keydown', keydown);
     return () => document.removeEventListener('keydown', keydown);
-  }, []);
+  }, [standalone]);
 
   const close = (restoreFocus: boolean) => {
     if (restoreFocus && openMenu) document.getElementById(id + openMenu + '-trigger')?.focus();
@@ -103,7 +105,7 @@ export function EditorChrome({
       <h1 className="screen-reader-only">Herringbone Wang Tile Editor</h1>
       <nav className="editor-menu-bar" aria-label="Editor commands" onKeyDown={navigateMenu}
         onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpenMenu(null); }}>
-        {menu('file', 'File', <>
+        {standalone && menu('file', 'File', <>
           <button type="button" onClick={() => run(onNew)}>New tileset…</button>
           <button type="button" onClick={() => run(onOpen)}>Open… <kbd>Ctrl+O</kbd></button>
           {canRestore && <button type="button" onClick={() => run(onRestore)}>Restore last session</button>}

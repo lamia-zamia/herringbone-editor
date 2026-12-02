@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import type { EditorExtension, PaintColourTarget } from '../extension-api/editor-extension';
-import { createDocumentStore, EMPTY_ARTWORK } from './document-state';
+import { createDocumentStore, EMPTY_ARTWORK, type DocumentStore } from './document-state';
 import { useExtensionHost, type RegisteredTool } from './useExtensionHost';
 
 export const ARTWORK_TOOLS = {
@@ -18,8 +18,8 @@ export type ArtworkTool = BuiltInTool | RegisteredTool;
 export const BUILT_IN_TOOLS: readonly BuiltInTool[] = ['inspect', 'pencil', 'eraser', 'fill', 'eyedropper', 'select'];
 const SHORTCUT_TO_TOOL = new Map(BUILT_IN_TOOLS.map((name) => [ARTWORK_TOOLS[name].shortcut.toLowerCase(), name]));
 
-export function useArtworkEditor(extensions: readonly EditorExtension[], extensionRevision: number) {
-  const [store] = useState(createDocumentStore);
+export function useArtworkEditor(extensions: readonly EditorExtension[], extensionRevision: number, hostedStore?: DocumentStore, active = true) {
+  const [store] = useState(() => hostedStore ?? createDocumentStore());
   const { dispatch, subscribe, getState } = store;
   const state = useSyncExternalStore(subscribe, getState);
   const { session } = state;
@@ -43,6 +43,7 @@ export function useArtworkEditor(extensions: readonly EditorExtension[], extensi
   };
 
   useEffect(() => {
+    if (!active) return;
     const handleKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.target instanceof Element &&
         event.target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return;
@@ -61,7 +62,7 @@ export function useArtworkEditor(extensions: readonly EditorExtension[], extensi
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [dispatch, swapColours]);
+  }, [active, dispatch, swapColours]);
 
   return {
     session,

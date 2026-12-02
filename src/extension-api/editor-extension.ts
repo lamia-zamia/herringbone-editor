@@ -120,6 +120,7 @@ export type ArtworkWorkspace = 'atlas' | 'map' | 'seams' | 'extension';
 export interface WorkspaceControlsProps {
   readonly fileName: string;
   readonly workspace: ArtworkWorkspace;
+  readonly active: boolean;
   readonly settings: ExtensionSessionSettings;
   readonly contextRevision: number;
   readonly controlsTarget: HTMLElement | null;

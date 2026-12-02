@@ -14,6 +14,14 @@ export type ExtensionState = ReadonlyMap<string, ExtensionInstance>;
 
 export const extensionKey = (extension: EditorExtension, part: { readonly id: string }) => extension.id + ':' + part.id;
 
+export function withStatelessExtensions(extensions: readonly EditorExtension[], state: ExtensionState): ExtensionState {
+  const missing = extensions.filter(({ id, projectState }) => !projectState && !state.has(id));
+  if (!missing.length) return state;
+  const resolved = new Map(state);
+  for (const extension of missing) resolved.set(extension.id, extension.initialize());
+  return resolved;
+}
+
 export function createTileSelector() {
   const cache = new WeakMap<Tile, WeakMap<RgbaImage, Tile>>();
   return (artwork: Artwork, tile: Tile): Tile => {
