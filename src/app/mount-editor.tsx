@@ -1,10 +1,15 @@
 import { StrictMode, useLayoutEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { checkExtensionIds, checkMenus, type EditorExtension, type EditorMenu } from '../extension-api/editor-extension';
-import { App } from './App';
+import { App, EditorWorkspace, type ArtworkWorkspaceHost } from './App';
 import { artworkDocumentBinding, type ArtworkDocument } from './artwork-document';
 import { openExtensionSession } from './working-session';
 import './app.css';
+
+export type { ArtworkWorkspaceControls, ArtworkWorkspaceHost } from './App';
+export { WORKSPACES, WORKSPACE_DETAILS, type WorkspaceView } from './editor-preferences';
+export { AppearanceMenuItems, EditorToolbar, type RunMenuAction, type ToolbarMenu, type ToolbarMenuSelection } from './EditorToolbar';
+export { useEditorAppearance } from './useEditorAppearance';
 
 /** Renders the editor into the page's #root element. Registration is static: pass every extension here once. */
 export function mountEditor(extensions: readonly EditorExtension[], menus: readonly EditorMenu[] = []) {
@@ -26,20 +31,17 @@ export function mountEditor(extensions: readonly EditorExtension[], menus: reado
   return { refreshExtensionContext: () => render(++extensionRevision) };
 }
 
-const noMenus: readonly EditorMenu[] = [];
-
-export function EmbeddedEditor({ document, extensions, extensionRevision = 0, active = true, menus = noMenus }: {
+export function EmbeddedEditor({ document, extensions, host, extensionRevision = 0, active = true }: {
   document: ArtworkDocument;
   extensions: readonly EditorExtension[];
+  host: ArtworkWorkspaceHost;
   extensionRevision?: number;
   active?: boolean;
-  menus?: readonly EditorMenu[];
 }) {
   useLayoutEffect(() => {
     checkExtensionIds(extensions);
     for (const extension of extensions) extension.onSession?.(openExtensionSession(extension.id));
   }, [extensions]);
-  useLayoutEffect(() => { checkMenus(menus); }, [menus]);
-  return <App key={artworkDocumentBinding(document).mountKey} documentHost={document} extensions={extensions} menus={menus}
-    extensionRevision={extensionRevision} active={active} />;
+  return <EditorWorkspace key={artworkDocumentBinding(document).mountKey} documentHost={document} extensions={extensions}
+    host={host} extensionRevision={extensionRevision} active={active} />;
 }

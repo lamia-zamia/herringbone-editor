@@ -12,7 +12,7 @@ export type Dock = 'left' | 'right';
 
 export const THEMES: readonly Theme[] = ['system', 'light', 'dark'];
 export const WORKSPACES = Object.keys(WORKSPACE_DETAILS).filter((key): key is BuiltInWorkspace => Object.hasOwn(WORKSPACE_DETAILS, key));
-const STORAGE_KEY = 'herringbone-editor.appearance';
+export const EDITOR_PREFERENCE_STORAGE_KEY = 'herringbone-editor.appearance';
 
 export interface EditorPreferences {
   theme: Theme;
@@ -28,7 +28,7 @@ let memoryPreferences: Record<string, unknown> = {};
 
 function readStoredPreferences(): Record<string, unknown> {
   try {
-    const stored: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null');
+    const stored: unknown = JSON.parse(localStorage.getItem(EDITOR_PREFERENCE_STORAGE_KEY) ?? 'null');
     return isRecord(stored) ? stored : memoryPreferences;
   } catch {
     return memoryPreferences;
@@ -38,7 +38,7 @@ function readStoredPreferences(): Record<string, unknown> {
 function writeStoredPreferences(value: Record<string, unknown>): void {
   memoryPreferences = value;
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(value));
+    localStorage.setItem(EDITOR_PREFERENCE_STORAGE_KEY, JSON.stringify(value));
   } catch {
     // In-memory preferences still apply while storage is unavailable.
   }
@@ -94,6 +94,6 @@ export function readEditorPreferences(): EditorPreferences {
   return defaults;
 }
 
-export function writeEditorPreferences(preferences: EditorPreferences): void {
+export function writeEditorPreferences(preferences: Partial<EditorPreferences>): void {
   writeStoredPreferences({ ...readStoredPreferences(), ...preferences });
 }

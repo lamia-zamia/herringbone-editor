@@ -27,6 +27,7 @@ test('hosts one artwork history and save point while reusing the viewport for a 
   const zoom = page.getByLabel('Zoom level');
   await expect(atlas).toBeVisible();
   await expect(page.getByRole('button', { name: 'File', exact: true })).toHaveCount(0);
+  await expect(page.locator('header')).toHaveCount(1);
   await page.keyboard.press('b');
   const position = await atlas.evaluate((canvas: HTMLCanvasElement) => {
     const zoom = canvas.getBoundingClientRect().width / canvas.width;
@@ -42,6 +43,12 @@ test('hosts one artwork history and save point while reusing the viewport for a 
   await expect(dirty).toHaveText('Saved artwork');
   await page.getByRole('button', { name: 'Zoom in' }).click();
   const artworkZoom = await zoom.textContent();
+  await page.getByRole('button', { name: 'Map', exact: true }).click();
+  await expect(page.getByRole('img', { name: 'Generated map artwork' })).toBeVisible();
+  await page.getByRole('button', { name: 'Atlas', exact: true }).click();
+  await expect(atlas).toBeVisible();
+  await expect(zoom).toHaveText(artworkZoom ?? '');
+  await expect(page.getByRole('button', { name: 'Pencil', exact: true })).toHaveAttribute('aria-pressed', 'true');
 
   await page.getByRole('button', { name: 'Show viewer' }).click();
   await expect(atlas).toBeHidden();

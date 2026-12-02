@@ -26,10 +26,19 @@ The editor closes the menu and restores focus to its trigger before calling `run
 A React host can use `EmbeddedEditor` from the same module. Create a document with `createArtworkDocument(project, { id, extensions, dirty })` from `src/app/artwork-document`. Use `importDocument(fileOrProjectText, signal)` to read a standalone PNG or project into the same representation. Stateful extensions need their registrations in both the artwork document and the component. Stateless extensions may be registered only in the component.
 
 ```tsx
-<EmbeddedEditor document={artwork} extensions={extensions} extensionRevision={contextRevision} active={inArtworkArea} />
+<EmbeddedEditor document={artwork} extensions={extensions} extensionRevision={contextRevision}
+  active={inArtworkArea} host={{
+    workspace,
+    onWorkspace: selectWorkspace,
+    renderToolbar: ({ editMenu, actions }) => (
+      <HostToolbar workspaceActions={actions} artworkEditMenu={editMenu} />
+    ),
+  }} />
 ```
 
-Keep the document handle for as long as its edits and undo history are needed. Give each artwork asset a stable ID unique within the host. The editor restores tab-local working settings by that ID. A hidden embedded editor retains its current workspace, camera and selection, and yields its edit shortcuts. The host owns project-level save, open and recovery, and can supply optional menus.
+Keep the document handle for as long as its edits and undo history are needed. Give each artwork asset a stable ID unique within the host. The editor restores tab-local camera, tile selection and map settings by that ID. Keep the artwork workspace mounted when switching away. An inactive workspace keeps its editor state, suppresses artwork actions and yields its edit shortcuts. The host controls workspace selection and project-level save, open and recovery. Internal artwork commands such as Inspect seams call the same workspace selection callback. Use the edit menu renderer and workspace actions in the host toolbar; use a React portal if the toolbar lives outside the artwork layout.
+
+Reuse `EditorToolbar` and `AppearanceMenuItems` from `src/app/mount-editor` to match the standalone shell. The host can call `useEditorAppearance` once per page to set appearance at the document root, persist the existing preference and pick up same-origin window changes. Import `src/app/app.css` to make the shared tokens available to dialogs and popovers. The embedded workspace inherits its appearance.
 
 - `read()` returns the current immutable draft, artwork and revision without composing an image. `subscribe(listener)` reports changes to that snapshot, including save points and whether a paint gesture is active. Undo can revisit an earlier revision.
 - `readTiles()` reads current samples in canonical slot order for a representable draft, and returns `null` when the layout needs repair. `readImage()` composes canonical RGBA only on demand and throws on an invalid layout. Treat all returned buffers as read-only.

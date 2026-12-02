@@ -25,6 +25,7 @@
         id: 'embedded-inspector',
         inspectPixel: ({ tile }) => [{ label: 'Host artwork', value: tile.id }],
       })];
+      const workspaces = ['atlas', 'map', 'seams'];
       const size = { width: 40, height: 20 };
       const preview = {
         layers: [{
@@ -36,12 +37,15 @@
 
       function Host() {
         const [active, setActive] = useState(true);
+        const [workspace, setWorkspace] = useState('atlas');
         const [serialized, setSerialized] = useState(false);
         const [rawSample, setRawSample] = useState('');
         const { dirty } = useSyncExternalStore(artwork.subscribe, artwork.read);
         return [
           createElement('header', { key: 'host' },
             createElement('button', { onClick: () => setActive(!active) }, active ? 'Show viewer' : 'Show artwork'),
+            ...workspaces.map((key) => createElement('button', { key, disabled: !active, onClick: () => setWorkspace(key) },
+              key[0].toUpperCase() + key.slice(1))),
             createElement('button', { onClick: () => {
               const { snapshot, revision } = artwork.capture();
               if (snapshot.artwork !== artwork.read().artwork || revision !== artwork.read().revision) return;
@@ -57,7 +61,8 @@
             createElement('output', { 'aria-label': 'Host dirty state' }, dirty ? 'Unsaved artwork' : 'Saved artwork'),
             createElement('output', { 'aria-label': 'Raw snapshot sample' }, rawSample),
             createElement('output', { 'aria-label': 'Embedded snapshot' }, serialized ? 'Serialized' : '')),
-          createElement(EmbeddedEditor, { key: 'editor', document: artwork, extensions, active }),
+          createElement(EmbeddedEditor, { key: 'editor', document: artwork, extensions, active,
+            host: { workspace, onWorkspace: setWorkspace, renderToolbar: () => null } }),
           !active && createElement('div', { key: 'viewer', className: 'host-viewport app' },
             createElement(ReadOnlyViewport, { viewSize: size, label: 'Read-only frame', idleReadout: 'World coordinates', preview })),
         ];

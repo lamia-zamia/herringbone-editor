@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { compatibleSlots } from '../core/connectors';
 import type { DiagnosticLocation } from '../core/diagnostic';
 import { rectContains } from '../core/rgba-image';
@@ -14,7 +14,9 @@ import { AtlasSummary } from './AtlasSummary';
 import { AtlasView } from './AtlasView';
 import { DiagnosticList } from './DiagnosticList';
 import { isDirty } from './document-state';
-import { EditorChrome } from './EditorChrome';
+import { ArtworkEditMenuItems, EditorChrome } from './EditorChrome';
+import type { RunMenuAction } from './EditorToolbar';
+import { useEditorAppearance } from './useEditorAppearance';
 import { readEditorPreferences, WORKSPACES, WORKSPACE_DETAILS, writeEditorPreferences, type Dock, type WorkspaceView } from './editor-preferences';
 import { Icon } from './Icon';
 import { MapView } from './MapView';
@@ -43,13 +45,43 @@ function readWorkingView(working: WorkingSession, draft: AtlasDraft,
   } as const;
 }
 
-export function App({ extensions, menus, extensionRevision, documentHost, active = true }: {
+interface WorkspaceProps {
   extensions: readonly EditorExtension[];
-  menus: readonly EditorMenu[];
   extensionRevision: number;
-  documentHost?: ArtworkDocument;
+}
+
+export interface ArtworkWorkspaceControls {
+  readonly editMenu: (run: RunMenuAction) => ReactNode;
+  readonly actions: ReactNode;
+}
+
+export interface ArtworkWorkspaceHost {
+  readonly workspace: WorkspaceView;
+  readonly onWorkspace: (workspace: WorkspaceView) => void;
+  readonly renderToolbar: (controls: ArtworkWorkspaceControls) => ReactNode;
+}
+
+export function App(props: WorkspaceProps & { menus: readonly EditorMenu[] }) {
+  const appearance = useEditorAppearance();
+  const [workspace, setWorkspace] = useState<WorkspaceView>('atlas');
+  return <EditorWorkspace {...props} workspaceView={workspace} onWorkspace={setWorkspace} appearance={appearance} />;
+}
+
+export function EditorWorkspace({ extensions, extensionRevision, active = true, ...shell }: WorkspaceProps & {
   active?: boolean;
-}) {
+} & ({
+  documentHost: ArtworkDocument;
+  host: ArtworkWorkspaceHost;
+} | {
+  workspaceView: WorkspaceView;
+  onWorkspace: (workspace: WorkspaceView) => void;
+  appearance: ReturnType<typeof useEditorAppearance>;
+  menus: readonly EditorMenu[];
+})) {
+  const documentHost = 'documentHost' in shell ? shell.documentHost : undefined;
+  const workspaceView = 'host' in shell ? shell.host.workspace : shell.workspaceView;
+  const onWorkspace = 'host' in shell ? shell.host.onWorkspace : shell.onWorkspace;
+  const renderToolbar = 'host' in shell ? shell.host.renderToolbar : undefined;
   const extensionWorkspaces = extensions.filter(({ workspaceLabel, artworkPreview }) => workspaceLabel && artworkPreview);
   const workspaces = [
     ...WORKSPACES.map((key) => ({ key, label: WORKSPACE_DETAILS[key].label })),
@@ -63,13 +95,13 @@ export function App({ extensions, menus, extensionRevision, documentHost, active
   });
   const [selectedTileId, setSelectedTileId] = useState<string | null>(initialWorkingView?.tile ?? null);
   const [selectedSlot, setSelectedSlot] = useState<SlotIndex | null>(initialWorkingView?.slot ?? null);
-  const [workspaceView, setWorkspaceView] = useState<WorkspaceView>(initialWorkingView?.workspace ?? 'atlas');
   const [workingSession, setWorkingSession] = useState(embeddedWorking);
   const [workingMap, setWorkingMap] = useState(initialWorkingView?.map);
   const [creating, setCreating] = useState(false);
   const [menuError, setMenuError] = useState<string | null>(null);
   const [preferences, setPreferences] = useState(readEditorPreferences);
   const [workspaceControls, setWorkspaceControls] = useState<HTMLDivElement | null>(null);
+  const [generationControls, setGenerationControls] = useState<HTMLDivElement | null>(null);
   const [seamInspector, setSeamInspector] = useState<HTMLDivElement | null>(null);
   const [atlasDetails, setAtlasDetails] = useState<HTMLDivElement | null>(null);
   const [diagnosticFocus, setDiagnosticFocus] = useState<(DiagnosticLocation & { readonly documentId: string }) | null>(null);
@@ -86,9 +118,11 @@ export function App({ extensions, menus, extensionRevision, documentHost, active
   const selectedTile = tiles?.find((tile) => tile.id === selectedTileId) ?? null;
   const docks = preferences.docks[workspaceView] ?? hiddenDocks;
   const activeExtension = extensionWorkspaces.find(({ id }) => extensionWorkspaceKey(id) === workspaceView);
-  const artworkWorkspace: ArtworkWorkspace = workspaceView === 'atlas' || workspaceView === 'map' || workspaceView === 'seams' ? workspaceView : 'extension';
+  const artworkWorkspace: ArtworkWorkspace = WORKSPACES.find((workspace) => workspace === workspaceView) ?? 'extension';
 
-  useEffect(() => { writeEditorPreferences(preferences); }, [preferences]);
+  useEffect(() => {
+    writeEditorPreferences({ docks: preferences.docks, outlines: preferences.outlines });
+  }, [preferences.docks, preferences.outlines]);
   useEffect(() => {
     if (embeddedWorking) {
       for (const extension of extensions) extension.onWorkingSession?.(embeddedWorking.extension(extension.id));
@@ -127,7 +161,7 @@ export function App({ extensions, menus, extensionRevision, documentHost, active
     const view = readWorkingView(working, project.draft, project.mapSettings, workspaces.map(({ key }) => key));
     setWorkingSession(working);
     setWorkingMap(view.map);
-    setWorkspaceView(view.workspace);
+    onWorkspace(view.workspace);
     setSelectedTileId(view.tile);
     setSelectedSlot(view.slot);
     setCreating(false);
@@ -145,8 +179,8 @@ export function App({ extensions, menus, extensionRevision, documentHost, active
   const changeWorkspace = (workspace: WorkspaceView) => {
     if (creating) files.cancelOpen();
     setCreating(false);
-    setWorkspaceView(workspace);
-    workingSession?.write({ workspace });
+    onWorkspace(workspace);
+    if (!documentHost) workingSession?.write({ workspace });
   };
 
   const showDiagnosticLocation = (location: DiagnosticLocation) => {
@@ -184,25 +218,7 @@ export function App({ extensions, menus, extensionRevision, documentHost, active
     setCreating(true);
   };
 
-  const content = (
-    <ArtworkPreviewContext.Provider value={previewContext}>
-    <div className="app" data-embedded={Boolean(documentHost) || undefined} hidden={!active} data-theme={preferences.theme}
-      data-workspace={showWorkspace ? workspaceView : 'start'}
-      onDragOver={documentHost ? undefined : (event) => event.preventDefault()} onDrop={documentHost ? undefined : dropFile}>
-      <EditorChrome standalone={!documentHost} fileName={session?.fileName} hasDocument={Boolean(session)} dirty={Boolean(session && isDirty(session))} canSave={files.canSave}
-        canExport={Boolean(analysis?.exportable && !extensionErrors)}
-        canRestore={!draft && Boolean(lastRecovery)} workspace={workspaceView} workspaces={workspaces} theme={preferences.theme} docks={docks} editor={editor}
-        onOpen={() => fileInput.current?.click()} onNew={startTemplate} onSave={() => void files.save()} onExport={files.exportPng} onRestore={() => void files.load()}
-        onWorkspace={changeWorkspace} onTheme={(theme) => setPreferences((previous) => ({ ...previous, theme }))}
-        onToggleDock={toggleDock} menus={menus} onMenuError={setMenuError} />
-      {!documentHost && <input ref={fileInput} type="file" accept=".png,.json,image/png,application/json" hidden
-        onChange={(event) => {
-          const file = event.target.files?.[0];
-          event.target.value = '';
-          if (file) void files.load(file);
-        }} />}
-      {showWorkspace && (
-        <div className="workspace-bar">
+  const workspaceActions = showWorkspace && active ? <>
           <button type="button" className="dock-toggle" aria-label="Tile browser" aria-pressed={docks.left} aria-controls="tile-browser-dock"
             title="Toggle tile browser" onClick={() => toggleDock('left')}><Icon name="panel-left" /></button>
           <div className="workspace-actions" ref={setWorkspaceControls}>
@@ -211,11 +227,39 @@ export function App({ extensions, menus, extensionRevision, documentHost, active
                 <Icon name="panels-top-left" /> Inspect seams
               </button>
             )}
+            {renderToolbar && (workspaceView === 'map' || activeExtension) && (
+              <details className="menu-anchor hosted-generation-menu" key={workspaceView}>
+                <summary className="button">Map settings</summary>
+                <div className="editor-menu" ref={setGenerationControls} />
+              </details>
+            )}
           </div>
           <button type="button" className="dock-toggle" aria-label="Inspector" aria-pressed={docks.right} aria-controls="tile-inspector-dock"
             title="Toggle inspector" onClick={() => toggleDock('right')}><Icon name="panel-right" /></button>
-        </div>
-      )}
+  </> : null;
+
+  const content = (
+    <ArtworkPreviewContext.Provider value={previewContext}>
+    {renderToolbar?.({
+      editMenu: (run) => <ArtworkEditMenuItems editor={editor} hasDocument={Boolean(session)} run={run} />,
+      actions: workspaceActions,
+    })}
+    <div className={documentHost ? 'hosted-artwork-workspace' : 'app'} hidden={!active}
+      data-workspace={showWorkspace ? workspaceView : 'start'}
+      onDragOver={documentHost ? undefined : (event) => event.preventDefault()} onDrop={documentHost ? undefined : dropFile}>
+      {'menus' in shell && <EditorChrome fileName={session?.fileName} hasDocument={Boolean(session)} dirty={Boolean(session && isDirty(session))}
+        canSave={files.canSave} canExport={Boolean(analysis?.exportable && !extensionErrors)}
+        canRestore={!draft && Boolean(lastRecovery)} workspace={workspaceView} workspaces={workspaces} theme={shell.appearance.theme} docks={docks} editor={editor}
+        onOpen={() => fileInput.current?.click()} onNew={startTemplate} onSave={() => void files.save()} onExport={files.exportPng} onRestore={() => void files.load()}
+        onWorkspace={changeWorkspace} onTheme={shell.appearance.setTheme}
+        onToggleDock={toggleDock} menus={shell.menus} onMenuError={setMenuError} />}
+      {!documentHost && <input ref={fileInput} type="file" accept=".png,.json,image/png,application/json" hidden
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = '';
+          if (file) void files.load(file);
+        }} />}
+      {!documentHost && workspaceActions && <div className="workspace-bar">{workspaceActions}</div>}
       <div className="editor-layout" data-left-dock={showWorkspace && docks.left} data-right-dock={showWorkspace && docks.right}>
         <aside id="tile-browser-dock" className="browser" aria-label="Tile browser" hidden={!(showWorkspace && docks.left)}>
           {showWorkspace && tileset && <TileBrowser key={session?.id} tileset={tileset} artwork={artwork} selectedTileId={selectedTileId}
@@ -271,7 +315,7 @@ export function App({ extensions, menus, extensionRevision, documentHost, active
                   onShowOutlines={(value) => changeOutlines('map', value)}
                   generation={generation}
                   settings={mapSettings}
-                  controlsTarget={workspaceControls}
+                  controlsTarget={documentHost ? generationControls : workspaceControls}
                   candidateStatus={candidateStatus}
                   onChangeSettings={(settings) => {
                     setWorkingMap(settings);

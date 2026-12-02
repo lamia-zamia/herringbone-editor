@@ -45,7 +45,7 @@ export function useArtworkEditor(extensions: readonly EditorExtension[], extensi
   useEffect(() => {
     if (!active) return;
     const handleKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.target instanceof Element &&
+      if (event.defaultPrevented || document.querySelector('dialog[open]') || event.target instanceof Element &&
         event.target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return;
       if (event.key === 'Escape') dispatch({ type: 'select', selection: null });
       if (event.altKey) return;
