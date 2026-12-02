@@ -73,8 +73,9 @@ export function NeighbourView({ tileset, tile, editor, generationTiles, workingS
   };
   const selectNeighbour = (position: string, id: string) => {
     const next = { ...choices, [position]: id };
-    workingSession.write({ seamTile: tile.id, seamPosition: selectedPosition, seamChoices: next });
+    workingSession.write({ seamTile: tile.id, seamPosition: position, seamChoices: next });
     setChoices(next);
+    setSelectedPosition(position);
   };
 
   const context = useMemo(() => {

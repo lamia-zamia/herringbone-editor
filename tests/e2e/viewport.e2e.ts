@@ -98,3 +98,26 @@ test('separates symbolic seam matches from tiles eligible for the map', async ({
   await expect(mapMatches).toHaveCount(0);
   await expect(symbolicMatches).toBeVisible();
 });
+
+test('opens a seam neighbour in Atlas and restores the Atlas camera on ordinary navigation', async ({ page }) => {
+  await page.goto('./');
+  await page.locator('input[type=file]').setInputFiles(cornerFull);
+  const workspace = page.getByRole('navigation', { name: 'Workspace', exact: true });
+  const openWorkspace = (name: string) => workspace.getByRole('button', { name, exact: true }).click();
+  await openWorkspace('Seams');
+
+  const inspector = page.getByRole('region', { name: 'Seam neighbours' });
+  const neighbour = inspector.getByRole('button', { name: /^V\d+/ }).first();
+  const tileId = await neighbour.getAttribute('title');
+  assert(tileId);
+  await neighbour.click();
+  await page.getByRole('button', { name: 'Open in Atlas' }).click();
+  await expect(page.getByRole('heading', { name: 'Tile ' + tileId, exact: true })).toBeVisible();
+
+  const atlas = page.getByRole('img', { name: 'Tileset atlas artwork' });
+  await page.getByRole('button', { name: 'Fit', exact: true }).click();
+  const fitted = (await geometry(atlas)).art;
+  await openWorkspace('Map');
+  await openWorkspace('Atlas');
+  await expect.poll(async () => (await geometry(atlas)).art).toEqual(fitted);
+});

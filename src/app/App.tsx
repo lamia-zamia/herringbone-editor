@@ -104,6 +104,11 @@ export function EditorWorkspace({ extensions, extensionRevision, active = true, 
   const [seamInspector, setSeamInspector] = useState<HTMLDivElement | null>(null);
   const [atlasDetails, setAtlasDetails] = useState<HTMLDivElement | null>(null);
   const [diagnosticFocus, setDiagnosticFocus] = useState<(DiagnosticLocation & { readonly documentId: string }) | null>(null);
+  const [lastWorkspace, setLastWorkspace] = useState(workspaceView);
+  if (lastWorkspace !== workspaceView) {
+    setLastWorkspace(workspaceView);
+    if (workspaceView !== 'atlas') setDiagnosticFocus(null);
+  }
   const fileInput = useRef<HTMLInputElement>(null);
   const editor = useArtworkEditor(extensions, extensionRevision, documentHost && artworkDocumentBinding(documentHost).store, active);
   const { session, artwork, extensionHost, dispatch, strokeActive, store } = editor;

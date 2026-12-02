@@ -100,7 +100,7 @@ export function ZoomableCanvas({
     maxZoom,
   );
   const fit: Camera = {
-    zoom: fitRatio >= 1 ? Math.floor(fitRatio) : fitRatio,
+    zoom: fitRatio * zoomScale >= 1 ? Math.floor(fitRatio * zoomScale) / zoomScale : fitRatio,
     center: { x: width / 2, y: height / 2 },
   };
   const minZoom = Math.min(MIN_ZOOM, fit.zoom / 4);
