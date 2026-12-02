@@ -18,7 +18,7 @@ npm run test:e2e
 
 CI also builds twice and compares the SHA-256 hashes of the files in `dist/`.
 
-The artwork-host browser fixture exercises edits and save points through the embedded editor. It switches to a separate read-only viewport, checks that the artwork history is protected while hidden, then returns to the same artwork camera.
+The artwork-host browser fixture exercises edits, raw snapshot round trips and save points through the embedded editor. It switches to a separate read-only viewport, checks that the artwork history is protected while hidden, then returns to the same artwork camera.
 
 ## Regenerate fixtures
 

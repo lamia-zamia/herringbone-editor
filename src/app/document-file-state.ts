@@ -4,12 +4,14 @@ import { readExtensionData, type ExtensionData } from './extension-host';
 import { prepareProjectSerialization, type ProjectDocument, type ProjectSnapshot } from './project-file';
 import { requestWorker } from './request-worker';
 
-export function openDocumentSession(project: ProjectDocument, extensions: readonly EditorExtension[], id: string, dirty: boolean, untouchedRecovery: boolean) {
+export function openDocumentSession(project: ProjectDocument | ProjectSnapshot, extensions: readonly EditorExtension[], id: string,
+  dirty: boolean, untouchedRecovery: boolean) {
   const { unknown, state, diagnostics } = readExtensionData(extensions, project.extensionData);
+  const artwork = 'artwork' in project ? project.artwork : EMPTY_ARTWORK;
   const session: DocumentSession = {
     id, fileName: project.fileName, unknownExtensionData: unknown, untouchedRecovery, savedRevision: dirty ? null : 0,
     nextTileId: project.draft.base.nextTileId ?? 0,
-    current: { draft: project.draft, artwork: EMPTY_ARTWORK, extensionState: state, mapSettings: project.mapSettings, revision: 0 },
+    current: { draft: project.draft, artwork, extensionState: state, mapSettings: project.mapSettings, revision: 0 },
   };
   return { session, diagnostics };
 }

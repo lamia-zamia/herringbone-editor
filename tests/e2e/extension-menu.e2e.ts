@@ -35,6 +35,8 @@ test('hosts one artwork history and save point while reusing the viewport for a 
   await atlas.click({ position });
   await expect(dirty).toHaveText('Unsaved artwork');
   await expect(page.getByTitle('Host artwork · H0')).toBeVisible();
+  await page.getByRole('button', { name: 'Capture raw artwork' }).click();
+  await expect(page.getByRole('status', { name: 'Raw snapshot sample' })).toHaveText('0, 0, 0, 255');
   await page.getByRole('button', { name: 'Save host project' }).click();
   await expect(page.getByRole('status', { name: 'Embedded snapshot' })).toHaveText('Serialized');
   await expect(dirty).toHaveText('Saved artwork');

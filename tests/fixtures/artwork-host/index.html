@@ -37,16 +37,25 @@
       function Host() {
         const [active, setActive] = useState(true);
         const [serialized, setSerialized] = useState(false);
+        const [rawSample, setRawSample] = useState('');
         const { dirty } = useSyncExternalStore(artwork.subscribe, artwork.read);
         return [
           createElement('header', { key: 'host' },
             createElement('button', { onClick: () => setActive(!active) }, active ? 'Show viewer' : 'Show artwork'),
+            createElement('button', { onClick: () => {
+              const { snapshot, revision } = artwork.capture();
+              if (snapshot.artwork !== artwork.read().artwork || revision !== artwork.read().revision) return;
+              const restored = createArtworkDocument(structuredClone(snapshot));
+              const sample = restored.read().artwork.get('H0')?.pixels.slice(20, 24);
+              setRawSample(sample?.join(', ') ?? '');
+            } }, 'Capture raw artwork'),
             createElement('button', { onClick: async () => {
               const { text, revision } = await artwork.serialize();
               artwork.markSaved(revision);
               setSerialized(JSON.parse(text).format === 'herringbone-wang-project');
             } }, 'Save host project'),
             createElement('output', { 'aria-label': 'Host dirty state' }, dirty ? 'Unsaved artwork' : 'Saved artwork'),
+            createElement('output', { 'aria-label': 'Raw snapshot sample' }, rawSample),
             createElement('output', { 'aria-label': 'Embedded snapshot' }, serialized ? 'Serialized' : '')),
           createElement(EmbeddedEditor, { key: 'editor', document: artwork, extensions, active }),
           !active && createElement('div', { key: 'viewer', className: 'host-viewport app' },

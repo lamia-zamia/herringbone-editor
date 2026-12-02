@@ -6,10 +6,10 @@ import { encodeRgbaPng } from '../format-stb/export-atlas';
 import { encodeProject, openDocumentSession, projectSnapshot } from './document-file-state';
 import { createDocumentStore, isDirty, type DocumentSession, type DocumentStore } from './document-state';
 import { createTileSelector, validateWithExtensions, withStatelessExtensions, writeExtensionData } from './extension-host';
-import type { ProjectDocument } from './project-file';
+import type { ProjectDocument, ProjectSnapshot } from './project-file';
 
 export { importDocument } from './import-document';
-export { parseProject, type ProjectDocument } from './project-file';
+export { parseProject, type ProjectDocument, type ProjectSnapshot } from './project-file';
 
 export function canonicalTiles(analysis: AtlasDraftAnalysis): readonly Tile[] | null {
   return analysis.exportable ? analysis.slots.map((slot) => (analysis.claims.get(slot) as readonly Tile[])[0] as Tile) : null;
@@ -32,7 +32,7 @@ export interface ArtworkDocumentOptions {
   readonly extensions?: readonly EditorExtension[];
 }
 
-export function createArtworkDocument(project: ProjectDocument, options: ArtworkDocumentOptions = {}) {
+export function createArtworkDocument(project: ProjectDocument | ProjectSnapshot, options: ArtworkDocumentOptions = {}) {
   const mountKey = crypto.randomUUID();
   const { id = mountKey, dirty = false, extensions = [] } = options;
   const { session, diagnostics } = openDocumentSession(project, extensions, id, dirty, false);
@@ -54,6 +54,12 @@ export function createArtworkDocument(project: ProjectDocument, options: Artwork
     const image = draftImage(draft, artwork);
     latestImage = { revision, image };
     return image;
+  };
+  const capture = () => {
+    const active = currentSession();
+    const { data, diagnostics } = writeExtensionData(extensions, active.current.extensionState, active.unknownExtensionData);
+    if (!data) throw new Error(diagnostics.map(({ message }) => message).join(' '));
+    return { snapshot: projectSnapshot(active, data), revision: active.current.revision };
   };
   const document = {
     id,
@@ -95,14 +101,14 @@ export function createArtworkDocument(project: ProjectDocument, options: Artwork
       if (errors.length) throw new Error(errors.map(({ message }) => message).join(' '));
       return encodeRgbaPng(readImage());
     },
+    capture,
     async serialize(signal = new AbortController().signal) {
-      const active = store.dispatch({ type: 'checkpoint' }).session as DocumentSession;
-      const { data, diagnostics } = writeExtensionData(extensions, active.current.extensionState, active.unknownExtensionData);
-      if (!data) throw new Error(diagnostics.map(({ message }) => message).join(' '));
-      const blob = await encodeProject(projectSnapshot(active, data), signal);
+      store.dispatch({ type: 'checkpoint' });
+      const { snapshot, revision } = capture();
+      const blob = await encodeProject(snapshot, signal);
       const text = await blob.text();
       signal.throwIfAborted();
-      return { text, revision: active.current.revision };
+      return { text, revision };
     },
     markSaved(revision: number) {
       store.dispatch({ type: 'saved', id, revision });
