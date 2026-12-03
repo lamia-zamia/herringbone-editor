@@ -22,7 +22,9 @@ export function TileBrowser({ tileset, artwork, selectedTileId, highlightedTileI
   }), [tileset.tiles]);
   return (
     <>
-      <h2 className="dock-title">Tiles <span className="muted">{tileset.tiles.length}</span></h2>
+      <h2 className="dock-title" title="Raw source pixels identify the same tile in every display mode.">
+        Source tiles <span className="muted">{tileset.tiles.length}</span>
+      </h2>
       <div className="tile-filters" aria-label="Tile orientation">
         {(['all', 'H', 'V'] as const).map((orientation) => (
           <button key={orientation} type="button" aria-pressed={filter === orientation}

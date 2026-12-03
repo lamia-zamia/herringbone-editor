@@ -73,13 +73,24 @@ export interface ArtworkPanelProps {
 
 export type PaintPixelFilter = (rgba: number) => boolean;
 
+export type PaintPixelTransform = {
+  readonly connects?: (start: number, candidate: number) => boolean;
+  readonly label?: string;
+} & (
+  | { readonly apply: (rgba: number) => number; readonly forRegion?: never }
+  | { readonly apply?: never; readonly forRegion: (samples: Iterable<number>) => (rgba: number) => number }
+);
+
 export interface PaintColourPickerProps {
   readonly colour: number;
+  readonly recentColours: readonly number[];
+  readonly paintTransform?: PaintPixelTransform;
   readonly settings: ExtensionUiSettings;
   readonly readSelectedTile: () => ExtensionTile | undefined;
   readonly readTiles: () => readonly ExtensionTile[];
   readonly selection?: Rect;
-  readonly setColour: (rgba: number, accepts?: PaintPixelFilter) => void;
+  readonly setColour: (rgba: number, accepts?: PaintPixelFilter, transform?: PaintPixelTransform) => void;
+  readonly activatePaintTool: (tool: 'pencil' | 'fill') => void;
   readonly transformSelection: (transform: (rgba: number) => number) => void;
 }
 
@@ -95,6 +106,7 @@ export interface ArtworkPreviewChange {
 }
 
 export interface ArtworkPreviewSource {
+  readonly payloadAreas?: readonly Rect[];
   readonly width: number;
   readonly height: number;
   readonly layoutVersion?: symbol;
@@ -105,6 +117,7 @@ export interface ArtworkPreviewSource {
 }
 
 export interface ArtworkPreviewLayer {
+  readonly id?: string;
   readonly opacity?: number;
   readonly image: RgbaImage;
   readonly bounds: Rect;

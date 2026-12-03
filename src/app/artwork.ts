@@ -1,6 +1,6 @@
 import { rectContains, type Rect, type RgbaImage } from '../core/rgba-image';
 import type { Tile } from '../core/tileset';
-import type { PaintPixelFilter } from '../extension-api/editor-extension';
+import type { PaintPixelFilter, PaintPixelTransform } from '../extension-api/editor-extension';
 
 export interface PixelPoint {
   readonly x: number;
@@ -58,47 +58,69 @@ function* linePixels(from: PixelPoint, to: PixelPoint): Generator<PixelPoint> {
 }
 
 export function paintPixels(image: RgbaImage, point: PixelPoint, colour: number, selection: Rect | null, previous: PixelPoint | null,
-  fill: boolean, accepts?: PaintPixelFilter): RgbaImage {
+  fill: boolean, { accepts, transform, startImage = image }: {
+    accepts?: PaintPixelFilter; transform?: PaintPixelTransform; startImage?: RgbaImage;
+  } = {}): RgbaImage {
   const bounds = selection ?? { x: 0, y: 0, width: image.width, height: image.height };
   let pixels = image.pixels;
-  let samples = new DataView(pixels.buffer, pixels.byteOffset, pixels.byteLength);
-  const paint = (offset: number) => {
-    const previous = samples.getUint32(offset);
-    if (previous === colour || accepts && !accepts(previous)) return;
-    if (pixels === image.pixels) {
+  const samples = new DataView(pixels.buffer, pixels.byteOffset, pixels.byteLength);
+  const startingPixels = startImage.pixels;
+  const startingSamples = startImage === image ? samples
+    : new DataView(startingPixels.buffer, startingPixels.byteOffset, startingPixels.byteLength);
+  let output: DataView | undefined;
+  const paint = (offset: number, apply = transform?.apply) => {
+    const original = startingSamples.getUint32(offset);
+    if (accepts && !accepts(original)) return;
+    const next = apply ? apply(original) : colour;
+    if (samples.getUint32(offset) === next) return;
+    if (!output) {
       pixels = pixels.slice();
-      samples = new DataView(pixels.buffer);
+      output = new DataView(pixels.buffer);
     }
-    samples.setUint32(offset, colour);
+    writeColour(output, offset, next);
   };
 
   if (fill && rectContains(bounds, point.x, point.y)) {
     const start = pixelOffset(image, point);
     const target = samples.getUint32(start);
-    if (target === colour || accepts && !accepts(target)) return image;
+    if ((!transform && target === colour) || (accepts && !accepts(target))
+      || (transform?.connects && !transform.connects(target, target))) return image;
 
-    // The replacement sample also marks the pixels already queued.
     const queue = [start];
-    paint(start);
+    const visited = new Uint8Array(image.width * image.height);
+    visited[start / 4] = 1;
     for (const offset of queue) {
       const x = (offset / 4) % image.width;
       const y = Math.floor(offset / (4 * image.width));
       for (const next of [{ x: x - 1, y }, { x: x + 1, y }, { x, y: y - 1 }, { x, y: y + 1 }]) {
         if (!rectContains(bounds, next.x, next.y)) continue;
         const nextOffset = pixelOffset(image, next);
-        if (samples.getUint32(nextOffset) === target) {
-          paint(nextOffset);
+        if (visited[nextOffset / 4]) continue;
+        visited[nextOffset / 4] = 1;
+        const candidate = samples.getUint32(nextOffset);
+        if ((transform?.connects ? transform.connects(target, candidate) : candidate === target)
+          && (!accepts || accepts(candidate))) {
           queue.push(nextOffset);
         }
       }
     }
-  } else if (!fill) {
+    function* originalRegion() {
+      for (const offset of queue) yield samples.getUint32(offset);
+    }
+    const apply = transform?.forRegion?.(originalRegion());
+    for (const offset of queue) paint(offset, apply);
+  } else if (!fill && !transform?.forRegion) {
     for (const sample of linePixels(previous ?? point, point)) {
       if (rectContains(bounds, sample.x, sample.y)) paint(pixelOffset(image, sample));
     }
   }
 
   return pixels === image.pixels ? image : { ...image, pixels };
+}
+
+function writeColour(output: DataView, offset: number, rgba: number) {
+  if (!Number.isInteger(rgba) || rgba < 0 || rgba > 0xffffffff) throw new RangeError('Paint colour must be a packed unsigned RGBA value.');
+  output.setUint32(offset, rgba);
 }
 
 export function transformPixels(image: RgbaImage, bounds: Rect, transform: (rgba: number) => number): RgbaImage {
@@ -111,12 +133,11 @@ export function transformPixels(image: RgbaImage, bounds: Rect, transform: (rgba
       const previous = source.getUint32(offset);
       const next = transform(previous);
       if (next === previous) continue;
-      if (!Number.isInteger(next) || next < 0 || next > 0xffffffff) throw new RangeError('Paint colour must be a packed unsigned RGBA value.');
       if (!output) {
         pixels = pixels.slice();
         output = new DataView(pixels.buffer);
       }
-      output.setUint32(offset, next);
+      writeColour(output, offset, next);
     }
   }
   return output ? { ...image, pixels } : image;

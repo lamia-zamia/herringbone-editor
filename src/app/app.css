@@ -237,7 +237,7 @@ input[type='number'], input[type='text'], select {
 .editor-menu a.button { box-sizing: border-box; align-items: center; text-decoration: none; }
 
 .editor-menu button[aria-pressed='true'], .dock-toggle[aria-pressed='true'],
-.tile-filters button[aria-pressed='true'] {
+.tile-filters button[aria-pressed='true'], .viewport-icon-button[aria-pressed='true'] {
   color: var(--active-ink);
   background: var(--active);
 }

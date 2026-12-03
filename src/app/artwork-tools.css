@@ -64,12 +64,6 @@
   margin-top: 4px;
 }
 
-.artwork-palette-label {
-  color: var(--quiet);
-  font-size: .75rem;
-  line-height: 1.25;
-}
-
 .artwork-swatches {
   position: relative;
   width: 31px;
@@ -109,6 +103,16 @@
   inset-inline-end: 1px;
 }
 
+.artwork-adjustment-mark {
+  display: grid;
+  height: 100%;
+  place-items: center;
+  border-radius: inherit;
+  color: var(--active-ink);
+  background: var(--active);
+  font-weight: 700;
+}
+
 .artwork-popover {
   position: absolute;
   z-index: 3;
@@ -128,7 +132,7 @@
   font-size: .8125rem;
 }
 
-.artwork-popover[data-custom-picker='true'] { width: min(26rem, calc(100vw - 72px)); }
+.artwork-popover[data-custom-picker='true'] { width: min(23rem, calc(100vw - 72px)); }
 
 .artwork-popover header,
 .colour-picker-rgb,

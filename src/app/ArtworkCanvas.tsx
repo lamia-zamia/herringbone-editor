@@ -237,19 +237,19 @@ export function ArtworkCanvas({ surface, viewSize, editor, layers, keepSource, b
       onPickPixel?.(position);
       return;
     }
-    const { colour: paintColour, accepts } = tool === 'eraser' ? { colour: 0 } : paintColours[secondary ? 'secondary' : 'foreground'];
+    const { colour: paintColour, accepts, transform } = tool === 'eraser' ? { colour: 0 } : paintColours[secondary ? 'secondary' : 'foreground'];
     if (typeof tool !== 'string') {
       extensionHost.clickTool(tool, tile, local.x, local.y);
     } else if (tool === 'inspect') {
       onInspect?.(placement);
       onPickPixel?.(position);
     } else if (tool === 'fill') {
-      rememberPaintColour(paintColour);
-      dispatch({ type: 'fill', tile, point: local, colour: paintColour, accepts });
+      if (!transform?.label) rememberPaintColour(paintColour);
+      dispatch({ type: 'fill', tile, point: local, colour: paintColour, accepts, transform });
     } else {
       if (tool !== 'select') {
-        if (tool === 'pencil') rememberPaintColour(paintColour);
-        dispatch({ type: 'pencil', tile, point: local, colour: paintColour, accepts });
+        if (tool === 'pencil' && !transform?.label) rememberPaintColour(paintColour);
+        dispatch({ type: 'pencil', tile, point: local, colour: paintColour, accepts, transform });
       }
       const active: Gesture = { pointerId: event.pointerId, button: event.button, tool, placement, anchor: local };
       gesture.current = active;
@@ -292,7 +292,7 @@ export function ArtworkCanvas({ surface, viewSize, editor, layers, keepSource, b
         onContextMenu={(event) => event.preventDefault()}
       />}
       {layers && <div className="artwork-preview-layers" style={{ clipPath: previewClip }}>
-        {layers.map((layer) => <PreviewLayerCanvas key={layer.bounds.x + ':' + layer.bounds.y} layer={layer} zoom={zoom} />)}
+        {layers.map((layer) => <PreviewLayerCanvas key={layer.bounds.x + ':' + layer.bounds.y + ':' + (layer.id ?? '')} layer={layer} zoom={zoom} />)}
       </div>}
       {(paths.length > 0 || selectionPath || sourceHighlight) && (
         <svg className="artwork-overlays" aria-hidden="true" viewBox={`0 0 ${viewSize?.width ?? width} ${viewSize?.height ?? height}`}

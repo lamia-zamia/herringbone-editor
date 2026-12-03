@@ -1,6 +1,7 @@
 import type { Tile, TilesetConfig } from '../core/tileset';
 import { openDraft, rebuildAtlas, sameAtlasConfig, type AtlasDraft } from '../format-stb/atlas-draft';
-import type { ExtensionInstance, PaintPixelFilter } from '../extension-api/editor-extension';
+import type { RgbaImage } from '../core/rgba-image';
+import type { ExtensionInstance, PaintPixelFilter, PaintPixelTransform } from '../extension-api/editor-extension';
 import { paintPixels, tileArtwork, transformPixels, type Artwork, type PixelPoint, type TileSelection } from './artwork';
 import type { ExtensionData, ExtensionState } from './extension-host';
 import type { MapSettings } from './map-settings';
@@ -33,6 +34,8 @@ interface Stroke {
   readonly tile: Tile;
   readonly colour: number;
   readonly accepts?: PaintPixelFilter;
+  readonly transform?: PaintPixelTransform;
+  readonly startImage?: RgbaImage;
   readonly last: PixelPoint | null;
   readonly before: DocumentVersion;
 }
@@ -50,7 +53,8 @@ interface DocumentState {
 export type DocumentAction =
   | { readonly type: 'open'; readonly session: DocumentSession }
   | { readonly type: 'saved'; readonly id: string; readonly revision: number }
-  | { readonly type: 'pencil' | 'fill'; readonly tile: Tile; readonly point: PixelPoint; readonly colour: number; readonly accepts?: PaintPixelFilter }
+  | { readonly type: 'pencil' | 'fill'; readonly tile: Tile; readonly point: PixelPoint; readonly colour: number;
+      readonly accepts?: PaintPixelFilter; readonly transform?: PaintPixelTransform }
   | { readonly type: 'drag'; readonly point: PixelPoint | null }
   | { readonly type: 'select'; readonly selection: TileSelection | null }
   | { readonly type: 'transform-selection'; readonly transform: (rgba: number) => number }
@@ -139,7 +143,7 @@ function editPixels(state: DocumentState, session: DocumentSession, stroke: Stro
   const { current } = session;
   const image = tileArtwork(current.artwork, tile);
   const selection = state.selection?.tileId === tile.id ? state.selection.rect : null;
-  const edited = paintPixels(image, point, colour, selection, last, fill, stroke.accepts);
+  const edited = paintPixels(image, point, colour, selection, last, fill, stroke);
   const nextStroke = { ...stroke, last: point };
   if (edited === image) return { ...state, stroke: nextStroke };
   return {
@@ -197,9 +201,11 @@ export function documentReducer(state: DocumentState, action: DocumentAction, bu
         : { ...state, session: { ...session, savedRevision: action.revision, untouchedRecovery: false } };
     case 'pencil':
     case 'fill': {
-      const { tile, point, colour } = action;
+      const { tile, point, colour, accepts, transform } = action;
       const settled = finish(state, budget);
-      const edited = editPixels(settled, session, { tile, last: null, colour, accepts: action.accepts, before: current }, point, action.type === 'fill');
+      const startImage = transform ? tileArtwork(current.artwork, tile) : undefined;
+      const edited = editPixels(settled, session, { tile, last: null, colour, accepts, transform, startImage, before: current },
+        point, action.type === 'fill');
       return action.type === 'fill' ? finish(edited, budget) : edited;
     }
     case 'drag': {

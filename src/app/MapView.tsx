@@ -4,6 +4,7 @@ import type { ArtworkPreviewDisplay } from '../extension-api/editor-extension';
 import { ArtworkPreview } from './ArtworkPreview';
 import type { ArtworkSurface } from './artwork';
 import { DiagnosticList } from './DiagnosticList';
+import { Icon } from './Icon';
 import { MAX_SEED, mapSizeLimit, type MapSettings } from './map-settings';
 import { placementSurface } from './map-surface';
 import { tileOutlines, tileRole } from './tile-outlines';
@@ -96,8 +97,9 @@ export function MapView({ tileset, atlas, editor, generation, settings, extensio
               onClick={() => setSettingsOpen(!settingsOpen)}>Map settings</button>
             {settingsOpen && <div className="editor-menu">{generationControls}</div>}
           </div>}
-          {!display?.readOnly && <button type="button" disabled={!selectedTileId || !shownSurface}
-            onClick={() => { if (selectedTileId) onOpenSource(selectedTileId); }}>Open in Atlas</button>}
+          {!display?.readOnly && <button type="button" className="viewport-icon-button" aria-label="Open in Atlas"
+            title={selectedTileId ? 'Open ' + selectedTileId + ' in Atlas' : 'Open source tile in Atlas'} disabled={!selectedTileId || !shownSurface}
+            onClick={() => { if (selectedTileId) onOpenSource(selectedTileId); }}><Icon name="blocks" /></button>}
         </>}
         editor={editor}
         label={extensionWorkspace ? extensionWorkspace.label + ' artwork' : 'Generated map artwork'}
@@ -106,7 +108,7 @@ export function MapView({ tileset, atlas, editor, generation, settings, extensio
         initialCamera={initialCamera}
         maxZoom={maxMapZoom}
         onCameraChange={updateCamera}
-        idleReadout={display?.readOnly ? 'External preview' : 'Click a tile to inspect its source'}
+        idleReadout={display?.readOnly ? 'External preview' : ''}
         onInspect={({ tile }) => onSelectTile(tile.id)}
         readOnly={display?.readOnly}
       />

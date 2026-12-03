@@ -220,7 +220,7 @@ export function AtlasView({
             controls={<>{viewportControls}{controls}</>}
             outlines={outlines} tileOutlineControl={{ visible: showOutlines, onChange: onShowOutlines }}
             initialCamera={initialCamera} onCameraChange={(camera) => writeCamera(workingSession, 'atlasCamera', camera)}
-            idleReadout="Header: magenta mark, top right" focusPoint={focusPoint}
+            idleReadout="" focusPoint={focusPoint}
             onInspectPoint={showLayout ? inspectPoint : undefined}
             onInspect={({ tile }) => { if (tile.id !== selectedTileId) onSelectTile(tile.id); }} />
         )}

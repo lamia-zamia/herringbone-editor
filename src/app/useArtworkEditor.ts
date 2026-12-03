@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
-import type { EditorExtension, PaintColourTarget, PaintPixelFilter } from '../extension-api/editor-extension';
+import type { EditorExtension, PaintColourTarget, PaintPixelFilter, PaintPixelTransform } from '../extension-api/editor-extension';
 import { createDocumentStore, EMPTY_ARTWORK, type DocumentStore } from './document-state';
 import { useExtensionHost, type RegisteredTool } from './useExtensionHost';
 
@@ -25,15 +25,17 @@ export function useArtworkEditor(extensions: readonly EditorExtension[], extensi
   const { session } = state;
   const extensionHost = useExtensionHost(extensions, session, store, extensionRevision);
   const [tool, setTool] = useState<ArtworkTool>('inspect');
-  const [paintColours, setPaintColours] = useState<Record<PaintColourTarget, { colour: number; accepts?: PaintPixelFilter }>>({
+  const [paintColours, setPaintColours] = useState<Record<PaintColourTarget, {
+    colour: number; accepts?: PaintPixelFilter; transform?: PaintPixelTransform;
+  }>>({
     foreground: { colour: 0x000000ff }, secondary: { colour: 0xffffffff },
   });
   const [recentColours, setRecentColours] = useState<readonly number[]>([]);
 
-  const setPaintColour = useCallback((target: PaintColourTarget, colour: number, accepts?: PaintPixelFilter) => {
+  const setPaintColour = useCallback((target: PaintColourTarget, colour: number, accepts?: PaintPixelFilter, transform?: PaintPixelTransform) => {
     if (!Number.isInteger(colour) || colour < 0 || colour > 0xffffffff) throw new RangeError('Paint colour must be a packed unsigned RGBA value.');
-    setPaintColours((current) => current[target].colour === colour && current[target].accepts === accepts
-      ? current : { ...current, [target]: { colour, accepts } });
+    setPaintColours((current) => current[target].colour === colour && current[target].accepts === accepts && current[target].transform === transform
+      ? current : { ...current, [target]: { colour, accepts, transform } });
   }, []);
 
   const swapColours = useCallback(() => {

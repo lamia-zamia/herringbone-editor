@@ -3,6 +3,7 @@ import type { ArtworkPreviewDisplay, PixelInspectionField } from '../extension-a
 import { isRgbaImage, rectContains, type Rect } from '../core/rgba-image';
 import { pixelOffset, readColour, tileArtwork, type ArtworkPlacement, type ArtworkSurface, type PixelPoint } from './artwork';
 import { ArtworkCanvas, artworkOverlayPaths, indexRects, pointerPosition, sourcePixel, type Outline } from './ArtworkCanvas';
+import { Icon } from './Icon';
 import type { ArtworkEditor } from './useArtworkEditor';
 import type { Camera } from './working-session';
 import './canvas-viewport.css';
@@ -279,7 +280,7 @@ export function ZoomableCanvas({
     }
   }
   if (position && layers) {
-    const layer = layers.find(({ bounds }) => rectContains(bounds, position.x, position.y));
+    const layer = layers.find(({ bounds, inspectPixel }) => inspectPixel && rectContains(bounds, position.x, position.y));
     if (layer?.inspectPixel) {
       const { bounds, image } = layer;
       const displayPoint = sourcePixel({
@@ -320,10 +321,9 @@ export function ZoomableCanvas({
         {hasControls && <div className="canvas-options">
           {controls}
           {preview?.canvasControls}
-          {tileOutlineControl && <label>
-            <input type="checkbox" checked={tileOutlineControl.visible}
-              onChange={(event) => tileOutlineControl.onChange(event.target.checked)} /> Tile outlines
-          </label>}
+          {tileOutlineControl && <button type="button" className="viewport-icon-button" aria-label="Tile outlines"
+            title="Tile outlines" aria-pressed={tileOutlineControl.visible}
+            onClick={() => tileOutlineControl.onChange(!tileOutlineControl.visible)}><Icon name="square-dashed" /></button>}
         </div>}
         <div className="canvas-preview-status" role="status">
           {preview?.status && <div>{preview.status}</div>}

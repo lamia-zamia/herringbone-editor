@@ -63,6 +63,34 @@ describe('artwork commands', () => {
     ].flat());
   });
 
+  test('reads the original sample on revisits after a stroke checkpoint', () => {
+    const original = stateFor(transparentTile);
+    const started = documentReducer(original, { ...pencil, transform: { apply: (rgba) => rgba + 0x01010100 } });
+    const checkpoint = documentReducer(started, { type: 'checkpoint' });
+    const dragged = documentReducer(checkpoint, drag);
+    const revisited = documentReducer(dragged, { type: 'drag', point });
+    expect(revisited.session?.current).toBe(dragged.session?.current);
+    expect(revisited.session && Array.from(tileArtwork(revisited.session.current.artwork, transparentTile).pixels.slice(0, 16)))
+      .toEqual(Array.from({ length: 4 }, () => [32, 48, 60, 0]).flat());
+  });
+
+  test('transforms mixed connected samples even when the starting sample stays unchanged', () => {
+    const unchanged = [20, 20, 20, 127];
+    const editable = [10, 10, 10, 63];
+    const wall = [0, 0, 0, 255];
+    const image = { width: 3, height: 2, pixels: Uint8Array.from([
+      unchanged, editable, wall,
+      wall, wall, editable,
+    ].flat()) };
+    const edited = paintPixels(image, point, 0, null, null, true, {
+      transform: {
+        apply: (rgba) => rgba >>> 24 === 10 ? rgba + 0x0a0a0a00 : rgba,
+        connects: (_start, candidate) => candidate >>> 24 > 0,
+      },
+    });
+    expect(Array.from(edited.pixels)).toEqual([unchanged, [20, 20, 20, 63], wall, wall, wall, editable].flat());
+  });
+
   test('applies a guarded stroke and a marquee transform as separate undoable changes', () => {
     const tile = {
       ...transparentTile,

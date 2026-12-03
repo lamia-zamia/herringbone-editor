@@ -52,7 +52,12 @@ export function previewSource(surface: ArtworkSurface, artwork: Artwork, isolate
   const source: ArtworkPreviewSource = {
     width, height,
     layoutVersion: layout.version,
-    isolatedAreas: isolate ? layout.isolatedAreas ??= placements.map(({ rect }) => rect) : undefined,
+    get payloadAreas() {
+      return layout.isolatedAreas ??= placements.map(({ rect }) => rect);
+    },
+    get isolatedAreas() {
+      return isolate ? this.payloadAreas : undefined;
+    },
     readPixels() {
       return image ??= renderRegion({ x: 0, y: 0, width, height });
     },

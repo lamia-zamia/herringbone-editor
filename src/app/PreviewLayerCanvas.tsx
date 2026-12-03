@@ -7,6 +7,11 @@ export function PreviewLayerCanvas({ layer: { image, bounds, opacity }, zoom }: 
   useLayoutEffect(() => {
     if (canvas.current) context2d(canvas.current).putImageData(displayImageData(image), 0, 0);
   }, [image]);
+  // Snap shared edges together so adjacent canvases do not leave a device-pixel gap.
+  const ratio = window.devicePixelRatio;
+  const edge = (coordinate: number) => Math.round(coordinate * zoom * ratio) / ratio;
+  const left = edge(bounds.x);
+  const top = edge(bounds.y);
   return <canvas ref={canvas} data-preview-layer="" aria-hidden="true" width={image.width} height={image.height}
-    style={{ opacity, left: bounds.x * zoom, top: bounds.y * zoom, width: bounds.width * zoom, height: bounds.height * zoom }} />;
+    style={{ opacity, left, top, width: edge(bounds.x + bounds.width) - left, height: edge(bounds.y + bounds.height) - top }} />;
 }

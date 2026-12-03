@@ -7,6 +7,7 @@ import { tileDimensions, type Tile, type Tileset } from '../core/tileset';
 import { validatePlacements } from '../core/validate-placements';
 import { ArtworkPreview } from './ArtworkPreview';
 import { DiagnosticList } from './DiagnosticList';
+import { Icon } from './Icon';
 import { TileGrid } from './TileGrid';
 import { tileOutlines, type OutlineRole } from './tile-outlines';
 import type { ArtworkEditor } from './useArtworkEditor';
@@ -187,7 +188,8 @@ export function NeighbourView({ tileset, tile, editor, generationTiles, workingS
         editor={editor}
         controls={<>
           {viewportControls}
-          <button type="button" title={'Open ' + sourceTile.id + ' in Atlas'} onClick={() => onOpenSource(sourceTile.id)}>Open in Atlas</button>
+          <button type="button" className="viewport-icon-button" aria-label="Open in Atlas" title={'Open ' + sourceTile.id + ' in Atlas'}
+            onClick={() => onOpenSource(sourceTile.id)}><Icon name="blocks" /></button>
         </>}
         label="Seam context artwork"
         outlines={outlines}
