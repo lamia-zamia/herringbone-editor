@@ -1,13 +1,18 @@
 import { useMemo, useState } from 'react';
 import type { Diagnostic } from '../core/diagnostic';
 import type { Tile } from '../core/tileset';
-import type { EditorExtension, OverlayMark, PixelInspectionField } from '../extension-api/editor-extension';
+import type { EditorExtension, OverlayMark, PixelInspectionField, PixelTool } from '../extension-api/editor-extension';
 import { EMPTY_ARTWORK, type DocumentSession, type DocumentStore } from './document-state';
 import { createOverlaySelector, createTileSelector, extensionFailure, extensionKey, validateWithExtensions, withStatelessExtensions } from './extension-host';
 
 export interface RegisteredTool {
   readonly extension: EditorExtension;
   readonly tool: EditorExtension['tools'][number];
+}
+
+export interface RegisteredPixelTool {
+  readonly extension: EditorExtension;
+  readonly pixelTool: PixelTool;
 }
 
 export function useExtensionHost(
@@ -21,6 +26,10 @@ export function useExtensionHost(
   const [toolFailure, setToolFailure] = useState<{ documentId: string; diagnostic: Diagnostic } | null>(null);
   const tools = useMemo<readonly RegisteredTool[]>(
     () => extensions.flatMap((extension) => extension.tools.map((tool) => ({ extension, tool }))),
+    [extensions],
+  );
+  const pixelTools = useMemo<readonly RegisteredPixelTool[]>(
+    () => extensions.flatMap((extension) => extension.pixelTools.map((pixelTool) => ({ extension, pixelTool }))),
     [extensions],
   );
   const overlays = useMemo(
@@ -86,7 +95,7 @@ export function useExtensionHost(
   });
 
   return {
-    tools, overlays, hiddenOverlays, setOverlayVisible, marks: visible.marks, overlaysLimited: visible.limited, clickTool, validation, inspectPixel,
+    tools, pixelTools, overlays, hiddenOverlays, setOverlayVisible, marks: visible.marks, overlaysLimited: visible.limited, clickTool, validation, inspectPixel,
     hasPixelInspector: inspectors.length > 0,
     diagnostics: toolFailure && toolFailure.documentId === session?.id ? [...visible.diagnostics, toolFailure.diagnostic] : visible.diagnostics,
   };

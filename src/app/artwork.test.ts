@@ -2,7 +2,7 @@ import { describe, expect, test, vi } from 'vitest';
 import type { Tile } from '../core/tileset';
 import { defineExtension } from '../extension-api/editor-extension';
 import { createAtlasTemplate, openDraft, type AtlasDraft } from '../format-stb/atlas-draft';
-import { paintPixels, tileArtwork } from './artwork';
+import { mapStrokePixels, paintPixels, tileArtwork } from './artwork';
 import { createDocumentStore, documentReducer, initialDocument, isDirty, type DocumentSession } from './document-state';
 
 const clear = [31, 47, 59, 0];
@@ -63,15 +63,24 @@ describe('artwork commands', () => {
     ].flat());
   });
 
-  test('reads the original sample on revisits after a stroke checkpoint', () => {
+  test('transforms each source sample once across placements and checkpoints', () => {
     const original = stateFor(transparentTile);
-    const started = documentReducer(original, { ...pencil, transform: { apply: (rgba) => rgba + 0x01010100 } });
+    const apply = vi.fn((rgba: number) => rgba === 0x1f2f3b00 ? rgba + 0x01010100 : colour);
+    const started = documentReducer(original, {
+      type: 'transform-start', operation: { apply }, targets: new Map([[transparentTile, [point]]]),
+    });
     const checkpoint = documentReducer(started, { type: 'checkpoint' });
-    const dragged = documentReducer(checkpoint, drag);
-    const revisited = documentReducer(dragged, { type: 'drag', point });
-    expect(revisited.session?.current).toBe(dragged.session?.current);
-    expect(revisited.session && Array.from(tileArtwork(revisited.session.current.artwork, transparentTile).pixels.slice(0, 16)))
-      .toEqual(Array.from({ length: 4 }, () => [32, 48, 60, 0]).flat());
+    const dragged = documentReducer(checkpoint, {
+      type: 'transform-drag',
+      targets: new Map([[{ ...transparentTile }, [point, { x: 1, y: 0 }]], [second, [point]]]),
+    });
+    expect(apply).toHaveBeenCalledTimes(3);
+    expect(dragged.session && Array.from(tileArtwork(dragged.session.current.artwork, transparentTile).pixels.slice(0, 12)))
+      .toEqual([[32, 48, 60, 0], [32, 48, 60, 0], clear].flat());
+    expect(dragged.session && Array.from(tileArtwork(dragged.session.current.artwork, second).pixels.slice(0, 4))).toEqual(paint);
+    const undone = documentReducer(documentReducer(dragged, { type: 'finish' }), { type: 'undo' });
+    expect(undone.session?.current).toBe(original.session?.current);
+    expect(undone.undo).toHaveLength(0);
   });
 
   test('transforms mixed connected samples even when the starting sample stays unchanged', () => {
@@ -82,16 +91,14 @@ describe('artwork commands', () => {
       unchanged, editable, wall,
       wall, wall, editable,
     ].flat()) };
-    const edited = paintPixels(image, point, 0, null, null, true, {
-      transform: {
-        apply: (rgba) => rgba >>> 24 === 10 ? rgba + 0x0a0a0a00 : rgba,
-        connects: (_start, candidate) => candidate >>> 24 > 0,
-      },
+    const edited = mapStrokePixels(image, [point], null, {
+      apply: (rgba) => rgba >>> 24 === 10 ? rgba + 0x0a0a0a00 : rgba,
+      connectedRegion: (rgba) => rgba >>> 24 > 0,
     });
-    expect(Array.from(edited.pixels)).toEqual([unchanged, [20, 20, 20, 63], wall, wall, wall, editable].flat());
+    expect(Array.from(edited.image.pixels)).toEqual([unchanged, [20, 20, 20, 63], wall, wall, wall, editable].flat());
   });
 
-  test('applies a guarded stroke and a marquee transform as separate undoable changes', () => {
+  test('applies an exact stroke and a marquee transform as separate undoable changes', () => {
     const tile = {
       ...transparentTile,
       pixels: { ...transparentTile.pixels, pixels: Uint8Array.from([
@@ -99,12 +106,11 @@ describe('artwork commands', () => {
       ]) },
     };
     const original = stateFor(tile);
-    const guarded = documentReducer(original, { ...pencil, tile, accepts: (rgba) => rgba === 0x1f2f3b00 });
-    const painted = documentReducer(documentReducer(guarded, drag), { type: 'finish' });
+    const painted = documentReducer(documentReducer(documentReducer(original, { ...pencil, tile }), drag), { type: 'finish' });
     const selection = documentReducer(painted, { type: 'select', selection: { tileId: tile.id, rect: { x: 1, y: 0, width: 2, height: 1 } } });
     const changed = documentReducer(selection, { type: 'transform-selection', transform: (rgba) => rgba === colour ? 0xabcdef00 : rgba });
     expect(changed.session && Array.from(tileArtwork(changed.session.current.artwork, tile).pixels.slice(0, 16)))
-      .toEqual([...paint, ...otherClear, 171, 205, 239, 0, ...paint]);
+      .toEqual([...paint, 171, 205, 239, 0, 171, 205, 239, 0, ...paint]);
     const undone = documentReducer(changed, { type: 'undo' });
     expect(undone.session?.current).toBe(painted.session?.current);
     expect(documentReducer(undone, { type: 'undo' }).session?.current).toBe(original.session?.current);

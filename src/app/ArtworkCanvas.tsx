@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, type PointerEvent } from 'react';
 import { blitImage, rectContains, type Rect, type RgbaImage } from '../core/rgba-image';
 import type { ArtworkPreviewLayer, OverlayMark } from '../extension-api/editor-extension';
-import { pixelOffset, readColour, tileArtwork, type Artwork, type ArtworkPlacement, type ArtworkSurface, type PixelPoint } from './artwork';
+import { linePixels, pixelOffset, readColour, tileArtwork, type Artwork, type ArtworkPlacement, type ArtworkSurface, type PixelPoint } from './artwork';
 import { EMPTY_ARTWORK } from './document-state';
 import { context2d, displayImageData } from './paint-image';
 import { PreviewLayerCanvas } from './PreviewLayerCanvas';
@@ -31,13 +31,17 @@ interface ArtworkCanvasProps {
   readonly onPickPixel?: (point: PixelPoint) => void;
 }
 
-interface Gesture {
+type Gesture = {
   readonly pointerId: number;
   readonly button: 0 | 2;
+} & ({
+  readonly tool: 'transform';
+  last: PixelPoint | null;
+} | {
   readonly tool: 'pencil' | 'eraser' | 'select';
   readonly placement: ArtworkPlacement;
   readonly anchor: PixelPoint;
-}
+});
 
 const rectanglePath = ({ x, y, width, height }: Rect, offsetX = 0, offsetY = 0) => `M${x + offsetX},${y + offsetY}h${width}v${height}h${-width}Z`;
 const BATCH_DRAW_THRESHOLD = 1024;
@@ -205,9 +209,26 @@ export function ArtworkCanvas({ surface, viewSize, editor, layers, keepSource, b
   }
 
   const updateGesture = (active: Gesture, point: PixelPoint) => {
+    const visible = point.x >= 0 && point.x < width && point.y >= 0 && point.y < height;
+    if (active.tool === 'transform') {
+      if (visible && (active.last?.x !== point.x || active.last?.y !== point.y)) {
+        const targets = new Map<ArtworkPlacement['tile'], PixelPoint[]>();
+        for (const displayPoint of linePixels(active.last ?? point, point)) {
+          const placement = findPlacement(displayPoint);
+          if (!placement) continue;
+          const { tile, rect } = placement;
+          const local = localPoint(displayPoint, rect);
+          const points = targets.get(tile);
+          if (points) points.push(local);
+          else targets.set(tile, [local]);
+        }
+        dispatch?.({ type: 'transform-drag', targets });
+      }
+      active.last = visible ? point : null;
+      return;
+    }
     const { placement: { tile, rect }, anchor } = active;
     if (active.tool !== 'select') {
-      const visible = point.x >= 0 && point.x < width && point.y >= 0 && point.y < height;
       dispatch?.({ type: 'drag', point: visible && rectContains(rect, point.x, point.y) ? localPoint(point, rect) : null });
     } else {
       const visible = { x: Math.max(0, Math.min(width - 1, point.x)), y: Math.max(0, Math.min(height - 1, point.y)) };
@@ -217,10 +238,11 @@ export function ArtworkCanvas({ surface, viewSize, editor, layers, keepSource, b
 
   const start = (event: PointerEvent<HTMLCanvasElement>) => {
     if (!editor || readOnly || (event.button !== 0 && event.button !== 2) || gesture.current) return;
-    const { paintColours, tool, dispatch, setPaintColour, rememberPaintColour, extensionHost } = editor;
+    const { paintColours, tool, dispatch, setPaintColour, rememberPaintColour, extensionHost, settingsFor } = editor;
     const secondary = event.button === 2;
     const sampling = event.altKey || tool === 'eyedropper';
-    if (secondary && !sampling && tool !== 'pencil' && tool !== 'fill' && tool !== 'eraser') return;
+    const pixelTool = typeof tool === 'object' && 'pixelTool' in tool ? tool : undefined;
+    if (secondary && !sampling && !pixelTool && tool !== 'pencil' && tool !== 'fill' && tool !== 'eraser') return;
     const position = pointerPosition(event.currentTarget, event);
     const point = sourcePixel(position);
     const placement = findPlacement(point);
@@ -237,19 +259,28 @@ export function ArtworkCanvas({ surface, viewSize, editor, layers, keepSource, b
       onPickPixel?.(position);
       return;
     }
-    const { colour: paintColour, accepts, transform } = tool === 'eraser' ? { colour: 0 } : paintColours[secondary ? 'secondary' : 'foreground'];
+    const paintColour = tool === 'eraser' ? 0 : paintColours[secondary ? 'secondary' : 'foreground'];
     if (typeof tool !== 'string') {
-      extensionHost.clickTool(tool, tile, local.x, local.y);
+      if ('pixelTool' in tool) {
+        const settings = settingsFor?.(tool.extension.id);
+        if (!settings) return;
+        const operation = tool.pixelTool.begin(settings, secondary ? 'secondary' : 'primary');
+        dispatch({ type: 'transform-start', operation, targets: new Map([[tile, [local]]]) });
+        gesture.current = { pointerId: event.pointerId, button: event.button, tool: 'transform', last: point };
+        event.currentTarget.setPointerCapture(event.pointerId);
+      } else {
+        extensionHost.clickTool(tool, tile, local.x, local.y);
+      }
     } else if (tool === 'inspect') {
       onInspect?.(placement);
       onPickPixel?.(position);
     } else if (tool === 'fill') {
-      if (!transform?.label) rememberPaintColour(paintColour);
-      dispatch({ type: 'fill', tile, point: local, colour: paintColour, accepts, transform });
+      rememberPaintColour(paintColour);
+      dispatch({ type: 'fill', tile, point: local, colour: paintColour });
     } else {
       if (tool !== 'select') {
-        if (tool === 'pencil' && !transform?.label) rememberPaintColour(paintColour);
-        dispatch({ type: 'pencil', tile, point: local, colour: paintColour, accepts, transform });
+        if (tool === 'pencil') rememberPaintColour(paintColour);
+        dispatch({ type: 'pencil', tile, point: local, colour: paintColour });
       }
       const active: Gesture = { pointerId: event.pointerId, button: event.button, tool, placement, anchor: local };
       gesture.current = active;

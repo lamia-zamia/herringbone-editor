@@ -71,26 +71,16 @@ export interface ArtworkPanelProps {
   readonly setPaintColour: (target: PaintColourTarget, rgba: number) => void;
 }
 
-export type PaintPixelFilter = (rgba: number) => boolean;
-
-export type PaintPixelTransform = {
-  readonly connects?: (start: number, candidate: number) => boolean;
-  readonly label?: string;
-} & (
-  | { readonly apply: (rgba: number) => number; readonly forRegion?: never }
-  | { readonly apply?: never; readonly forRegion: (samples: Iterable<number>) => (rgba: number) => number }
-);
-
 export interface PaintColourPickerProps {
-  readonly colour: number;
+  readonly target: PaintColourTarget;
+  readonly foreground: number;
+  readonly secondary: number;
   readonly recentColours: readonly number[];
-  readonly paintTransform?: PaintPixelTransform;
   readonly settings: ExtensionUiSettings;
   readonly readSelectedTile: () => ExtensionTile | undefined;
   readonly readTiles: () => readonly ExtensionTile[];
   readonly selection?: Rect;
-  readonly setColour: (rgba: number, accepts?: PaintPixelFilter, transform?: PaintPixelTransform) => void;
-  readonly activatePaintTool: (tool: 'pencil' | 'fill') => void;
+  readonly setColour: (target: PaintColourTarget, rgba: number) => void;
   readonly transformSelection: (transform: (rgba: number) => number) => void;
 }
 
@@ -176,6 +166,18 @@ interface ExtensionPart {
   readonly label: string;
 }
 
+export interface PixelToolStroke {
+  readonly apply: (rgba: number) => number;
+  readonly connectedRegion?: (rgba: number) => boolean;
+}
+
+export interface PixelTool extends ExtensionPart {
+  readonly icon: ReactNode;
+  readonly tooltip: string;
+  readonly settings?: ComponentType<{ readonly settings: ExtensionUiSettings }>;
+  readonly begin: (settings: ExtensionUiSettings, button: 'primary' | 'secondary') => PixelToolStroke;
+}
+
 interface OverlayPart extends ExtensionPart {
   readonly initiallyVisible?: boolean;
 }
@@ -196,6 +198,7 @@ interface ExtensionCallbacks<State> {
   readonly tools?: readonly (ExtensionPart & {
     readonly click: (target: ToolTarget, state: State) => State | undefined;
   })[];
+  readonly pixelTools?: readonly PixelTool[];
   readonly artworkPanel?: ComponentType<ArtworkPanelProps>;
   readonly paintColourPicker?: ComponentType<PaintColourPickerProps>;
   readonly artworkPreview?: ComponentType<ArtworkPreviewProps>;
@@ -225,6 +228,7 @@ export interface ExtensionInstance {
 export interface EditorExtension {
   readonly id: string;
   readonly tools: readonly ExtensionPart[];
+  readonly pixelTools: readonly PixelTool[];
   readonly overlays: readonly OverlayPart[];
   readonly artworkPanel?: ComponentType<ArtworkPanelProps>;
   readonly paintColourPicker?: ComponentType<PaintColourPickerProps>;
@@ -265,9 +269,9 @@ export function checkMenus(menus: readonly EditorMenu[]): void {
 }
 
 function register<State>(definition: ExtensionCallbacks<State>, initial: State, codec?: ProjectStateCodec<State>): EditorExtension {
-  const { id, tools = [], overlays = [], artworkPanel, paintColourPicker, artworkPreview, workspaceControls, workspaceLabel, onSession, onWorkingSession, inspectPixel, validate } = definition;
+  const { id, tools = [], pixelTools = [], overlays = [], artworkPanel, paintColourPicker, artworkPreview, workspaceControls, workspaceLabel, onSession, onWorkingSession, inspectPixel, validate } = definition;
   checkPartIds([{ id }], 'extension');
-  checkPartIds(tools, 'tool in extension ' + id);
+  checkPartIds([...tools, ...pixelTools], 'tool in extension ' + id);
   checkPartIds(overlays, 'overlay in extension ' + id);
   if (codec && (!Number.isSafeInteger(codec.version) || codec.version < 1)) {
     throw new Error('Extension ' + id + ' must have a positive integer project state version.');
@@ -298,6 +302,7 @@ function register<State>(definition: ExtensionCallbacks<State>, initial: State, 
   return {
     id,
     tools: tools.map(({ id, label }) => ({ id, label })),
+    pixelTools,
     overlays: overlays.map(({ id, label, initiallyVisible }) => ({ id, label, initiallyVisible })),
     artworkPanel,
     paintColourPicker,

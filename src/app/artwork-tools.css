@@ -103,16 +103,6 @@
   inset-inline-end: 1px;
 }
 
-.artwork-adjustment-mark {
-  display: grid;
-  height: 100%;
-  place-items: center;
-  border-radius: inherit;
-  color: var(--active-ink);
-  background: var(--active);
-  font-weight: 700;
-}
-
 .artwork-popover {
   position: absolute;
   z-index: 3;

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
-import type { EditorExtension, PaintColourTarget, PaintPixelFilter, PaintPixelTransform } from '../extension-api/editor-extension';
+import type { EditorExtension, PaintColourTarget } from '../extension-api/editor-extension';
 import { createDocumentStore, EMPTY_ARTWORK, type DocumentStore } from './document-state';
-import { useExtensionHost, type RegisteredTool } from './useExtensionHost';
+import { useExtensionHost, type RegisteredPixelTool, type RegisteredTool } from './useExtensionHost';
+import type { WorkingSession } from './working-session';
 
 export const ARTWORK_TOOLS = {
   inspect: { label: 'Inspect', shortcut: 'V', icon: 'mouse-pointer-2' },
@@ -13,29 +14,27 @@ export const ARTWORK_TOOLS = {
 } as const;
 
 export type BuiltInTool = keyof typeof ARTWORK_TOOLS;
-export type ArtworkTool = BuiltInTool | RegisteredTool;
+export type ArtworkTool = BuiltInTool | RegisteredTool | RegisteredPixelTool;
 
 export const BUILT_IN_TOOLS: readonly BuiltInTool[] = ['inspect', 'pencil', 'eraser', 'fill', 'eyedropper', 'select'];
 const SHORTCUT_TO_TOOL = new Map(BUILT_IN_TOOLS.map((name) => [ARTWORK_TOOLS[name].shortcut.toLowerCase(), name]));
 
-export function useArtworkEditor(extensions: readonly EditorExtension[], extensionRevision: number, hostedStore?: DocumentStore, active = true) {
+export function useArtworkEditor(extensions: readonly EditorExtension[], extensionRevision: number, hostedStore: DocumentStore | undefined,
+  active: boolean, settingsFor: WorkingSession['extension'] | undefined) {
   const [store] = useState(() => hostedStore ?? createDocumentStore());
   const { dispatch, subscribe, getState } = store;
   const state = useSyncExternalStore(subscribe, getState);
   const { session } = state;
   const extensionHost = useExtensionHost(extensions, session, store, extensionRevision);
   const [tool, setTool] = useState<ArtworkTool>('inspect');
-  const [paintColours, setPaintColours] = useState<Record<PaintColourTarget, {
-    colour: number; accepts?: PaintPixelFilter; transform?: PaintPixelTransform;
-  }>>({
-    foreground: { colour: 0x000000ff }, secondary: { colour: 0xffffffff },
+  const [paintColours, setPaintColours] = useState<Record<PaintColourTarget, number>>({
+    foreground: 0x000000ff, secondary: 0xffffffff,
   });
   const [recentColours, setRecentColours] = useState<readonly number[]>([]);
 
-  const setPaintColour = useCallback((target: PaintColourTarget, colour: number, accepts?: PaintPixelFilter, transform?: PaintPixelTransform) => {
+  const setPaintColour = useCallback((target: PaintColourTarget, colour: number) => {
     if (!Number.isInteger(colour) || colour < 0 || colour > 0xffffffff) throw new RangeError('Paint colour must be a packed unsigned RGBA value.');
-    setPaintColours((current) => current[target].colour === colour && current[target].accepts === accepts && current[target].transform === transform
-      ? current : { ...current, [target]: { colour, accepts, transform } });
+    setPaintColours((current) => current[target] === colour ? current : { ...current, [target]: colour });
   }, []);
 
   const swapColours = useCallback(() => {
@@ -81,13 +80,14 @@ export function useArtworkEditor(extensions: readonly EditorExtension[], extensi
     dispatch,
     tool,
     setTool,
-    colour: paintColours.foreground.colour,
-    secondaryColour: paintColours.secondary.colour,
+    colour: paintColours.foreground,
+    secondaryColour: paintColours.secondary,
     paintColours,
     setPaintColour,
     swapColours,
     recentColours,
     rememberPaintColour,
+    settingsFor,
   };
 }
 

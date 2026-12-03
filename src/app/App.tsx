@@ -110,7 +110,7 @@ export function EditorWorkspace({ extensions, extensionRevision, active = true, 
     if (workspaceView !== 'atlas') setDiagnosticFocus(null);
   }
   const fileInput = useRef<HTMLInputElement>(null);
-  const editor = useArtworkEditor(extensions, extensionRevision, documentHost && artworkDocumentBinding(documentHost).store, active);
+  const editor = useArtworkEditor(extensions, extensionRevision, documentHost && artworkDocumentBinding(documentHost).store, active, workingSession?.extension);
   const { session, artwork, extensionHost, dispatch, strokeActive, store } = editor;
   const draft = session?.current.draft;
   const mapSettings = workingMap ?? session?.current.mapSettings;
