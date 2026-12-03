@@ -1,7 +1,7 @@
 import type { Tile, TilesetConfig } from '../core/tileset';
 import { openDraft, rebuildAtlas, sameAtlasConfig, type AtlasDraft } from '../format-stb/atlas-draft';
-import type { ExtensionInstance } from '../extension-api/editor-extension';
-import { paintPixels, tileArtwork, type Artwork, type PixelPoint, type TileSelection } from './artwork';
+import type { ExtensionInstance, PaintPixelFilter } from '../extension-api/editor-extension';
+import { paintPixels, tileArtwork, transformPixels, type Artwork, type PixelPoint, type TileSelection } from './artwork';
 import type { ExtensionData, ExtensionState } from './extension-host';
 import type { MapSettings } from './map-settings';
 
@@ -32,6 +32,7 @@ interface HistoryEntry {
 interface Stroke {
   readonly tile: Tile;
   readonly colour: number;
+  readonly accepts?: PaintPixelFilter;
   readonly last: PixelPoint | null;
   readonly before: DocumentVersion;
 }
@@ -49,9 +50,10 @@ interface DocumentState {
 export type DocumentAction =
   | { readonly type: 'open'; readonly session: DocumentSession }
   | { readonly type: 'saved'; readonly id: string; readonly revision: number }
-  | { readonly type: 'pencil' | 'fill'; readonly tile: Tile; readonly point: PixelPoint; readonly colour: number }
+  | { readonly type: 'pencil' | 'fill'; readonly tile: Tile; readonly point: PixelPoint; readonly colour: number; readonly accepts?: PaintPixelFilter }
   | { readonly type: 'drag'; readonly point: PixelPoint | null }
   | { readonly type: 'select'; readonly selection: TileSelection | null }
+  | { readonly type: 'transform-selection'; readonly transform: (rgba: number) => number }
   | { readonly type: 'update-tile'; readonly tile: Pick<Tile, 'id' | 'labels' | 'variantX' | 'variantY'> }
   | { readonly type: 'swap-artwork'; readonly first: Tile; readonly second: Tile }
   | { readonly type: 'remove-tile'; readonly id: string }
@@ -137,7 +139,7 @@ function editPixels(state: DocumentState, session: DocumentSession, stroke: Stro
   const { current } = session;
   const image = tileArtwork(current.artwork, tile);
   const selection = state.selection?.tileId === tile.id ? state.selection.rect : null;
-  const edited = paintPixels(image, point, colour, selection, last, fill);
+  const edited = paintPixels(image, point, colour, selection, last, fill, stroke.accepts);
   const nextStroke = { ...stroke, last: point };
   if (edited === image) return { ...state, stroke: nextStroke };
   return {
@@ -197,7 +199,7 @@ export function documentReducer(state: DocumentState, action: DocumentAction, bu
     case 'fill': {
       const { tile, point, colour } = action;
       const settled = finish(state, budget);
-      const edited = editPixels(settled, session, { tile, last: null, colour, before: current }, point, action.type === 'fill');
+      const edited = editPixels(settled, session, { tile, last: null, colour, accepts: action.accepts, before: current }, point, action.type === 'fill');
       return action.type === 'fill' ? finish(edited, budget) : edited;
     }
     case 'drag': {
@@ -212,6 +214,14 @@ export function documentReducer(state: DocumentState, action: DocumentAction, bu
     case 'undo':
     case 'redo':
       return moveHistory(finish(state, budget), action.type);
+    case 'transform-selection': {
+      const selection = state.selection;
+      const tile = selection && draft.tiles.find(({ id }) => id === selection.tileId);
+      if (!selection || !tile) return state;
+      const image = tileArtwork(artwork, tile);
+      const edited = transformPixels(image, selection.rect, action.transform);
+      return edited === image ? state : changeDocument(state, session, { artwork: new Map(artwork).set(tile.id, edited) }, budget);
+    }
     case 'update-tile': {
       const { id, labels, variantX, variantY } = action.tile;
       const previous = draft.tiles.find((tile) => tile.id === id);

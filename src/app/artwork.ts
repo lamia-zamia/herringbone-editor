@@ -1,5 +1,6 @@
 import { rectContains, type Rect, type RgbaImage } from '../core/rgba-image';
 import type { Tile } from '../core/tileset';
+import type { PaintPixelFilter } from '../extension-api/editor-extension';
 
 export interface PixelPoint {
   readonly x: number;
@@ -57,12 +58,13 @@ function* linePixels(from: PixelPoint, to: PixelPoint): Generator<PixelPoint> {
 }
 
 export function paintPixels(image: RgbaImage, point: PixelPoint, colour: number, selection: Rect | null, previous: PixelPoint | null,
-  fill: boolean): RgbaImage {
+  fill: boolean, accepts?: PaintPixelFilter): RgbaImage {
   const bounds = selection ?? { x: 0, y: 0, width: image.width, height: image.height };
   let pixels = image.pixels;
   let samples = new DataView(pixels.buffer, pixels.byteOffset, pixels.byteLength);
   const paint = (offset: number) => {
-    if (samples.getUint32(offset) === colour) return;
+    const previous = samples.getUint32(offset);
+    if (previous === colour || accepts && !accepts(previous)) return;
     if (pixels === image.pixels) {
       pixels = pixels.slice();
       samples = new DataView(pixels.buffer);
@@ -73,7 +75,7 @@ export function paintPixels(image: RgbaImage, point: PixelPoint, colour: number,
   if (fill && rectContains(bounds, point.x, point.y)) {
     const start = pixelOffset(image, point);
     const target = samples.getUint32(start);
-    if (target === colour) return image;
+    if (target === colour || accepts && !accepts(target)) return image;
 
     // The replacement sample also marks the pixels already queued.
     const queue = [start];
@@ -97,4 +99,25 @@ export function paintPixels(image: RgbaImage, point: PixelPoint, colour: number,
   }
 
   return pixels === image.pixels ? image : { ...image, pixels };
+}
+
+export function transformPixels(image: RgbaImage, bounds: Rect, transform: (rgba: number) => number): RgbaImage {
+  let pixels = image.pixels;
+  const source = new DataView(pixels.buffer, pixels.byteOffset, pixels.byteLength);
+  let output: DataView | undefined;
+  for (let y = bounds.y; y < bounds.y + bounds.height; y++) {
+    for (let x = bounds.x; x < bounds.x + bounds.width; x++) {
+      const offset = pixelOffset(image, { x, y });
+      const previous = source.getUint32(offset);
+      const next = transform(previous);
+      if (next === previous) continue;
+      if (!Number.isInteger(next) || next < 0 || next > 0xffffffff) throw new RangeError('Paint colour must be a packed unsigned RGBA value.');
+      if (!output) {
+        pixels = pixels.slice();
+        output = new DataView(pixels.buffer);
+      }
+      output.setUint32(offset, next);
+    }
+  }
+  return output ? { ...image, pixels } : image;
 }

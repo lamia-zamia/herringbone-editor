@@ -206,7 +206,7 @@ test('uses extension paint, inspection and display overlays on exact RGBA artwor
 
   const highlight = page.locator('.artwork-overlays path[fill="#65432166"]');
   await expect(highlight).toHaveCount(0);
-  const extensions = page.getByRole('button', { name: 'Extensions', exact: true });
+  const extensions = page.getByRole('button', { name: 'Tools and overlays', exact: true });
   await extensions.click();
   await page.getByRole('checkbox', { name: 'Test highlight' }).check();
   await extensions.click();
@@ -266,7 +266,7 @@ test('limits rendered extension marks and keeps built-in outlines', async ({ pag
   const headerOutline = page.locator('.artwork-overlays path[stroke="#e0007a"]');
   await expect(headerOutline).toBeVisible();
 
-  await page.getByRole('button', { name: 'Extensions', exact: true }).click();
+  await page.getByRole('button', { name: 'Tools and overlays', exact: true }).click();
   await page.getByRole('checkbox', { name: 'Dense marks' }).uncheck();
   await expect(notice).toHaveCount(0);
   await expect(denseMarks).toHaveCount(0);

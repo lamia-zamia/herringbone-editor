@@ -1,4 +1,4 @@
-import { blitImage, type Rect, type RgbaImage } from '../core/rgba-image';
+import { blitImage, cropImage, rectFitsImage, type Rect, type RgbaImage } from '../core/rgba-image';
 import type { ArtworkPreviewChange, ArtworkPreviewSource } from '../extension-api/editor-extension';
 import { tileArtwork, type Artwork, type ArtworkPlacement, type ArtworkSurface } from './artwork';
 
@@ -30,21 +30,34 @@ export function previewSource(surface: ArtworkSurface, artwork: Artwork, isolate
   const layout = layouts.get(surface) ?? { version: Symbol() };
   layouts.set(surface, layout);
   let image: RgbaImage | undefined;
+  function renderRegion(bounds: Rect): RgbaImage {
+    if (!rectFitsImage(bounds, surface)) throw new RangeError('Preview region must fit inside the artwork.');
+    const { x, y, width, height } = bounds;
+    const image = { width, height, pixels: new Uint8Array(width * height * 4) };
+    if (background && !isolate) blitImage(image, background, -x, -y);
+    for (const rect of clearedAreas ?? []) {
+      const left = Math.max(0, rect.x - x);
+      const right = Math.min(width, rect.x + rect.width - x);
+      if (left >= right) continue;
+      for (let row = Math.max(0, rect.y - y); row < Math.min(height, rect.y + rect.height - y); row++) {
+        image.pixels.fill(0, (row * width + left) * 4, (row * width + right) * 4);
+      }
+    }
+    for (const { tile, rect } of placements) {
+      if (rect.x >= x + width || rect.x + rect.width <= x || rect.y >= y + height || rect.y + rect.height <= y) continue;
+      blitImage(image, tileArtwork(artwork, tile), rect.x - x, rect.y - y);
+    }
+    return image;
+  }
   const source: ArtworkPreviewSource = {
     width, height,
     layoutVersion: layout.version,
     isolatedAreas: isolate ? layout.isolatedAreas ??= placements.map(({ rect }) => rect) : undefined,
     readPixels() {
-      if (image) return image;
-      const pixels = (isolate ? undefined : background?.pixels.slice()) ?? new Uint8Array(width * height * 4);
-      for (const rect of clearedAreas ?? []) {
-        for (let y = rect.y; y < rect.y + rect.height; y++) {
-          pixels.fill(0, (y * width + rect.x) * 4, (y * width + rect.x + rect.width) * 4);
-        }
-      }
-      image = { width, height, pixels };
-      for (const { tile, rect } of placements) blitImage(image, tileArtwork(artwork, tile), rect.x, rect.y);
-      return image;
+      return image ??= renderRegion({ x: 0, y: 0, width, height });
+    },
+    readRegion(bounds) {
+      return image ? cropImage(image, bounds) : renderRegion(bounds);
     },
     changesSince(previous) {
       const before = snapshots.get(previous);

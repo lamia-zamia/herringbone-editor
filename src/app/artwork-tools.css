@@ -89,12 +89,12 @@
 }
 
 .artwork-swatch-foreground {
-  top: 2px;
+  top: 1px;
   inset-inline-start: 1px;
 }
 
 .artwork-swatch-secondary {
-  bottom: 3px;
+  bottom: 1px;
   inset-inline-end: 1px;
 }
 
@@ -106,6 +106,8 @@
   box-sizing: border-box;
   display: grid;
   width: min(240px, calc(100vw - 72px));
+  max-height: calc(100dvh - 7rem);
+  overflow: auto;
   gap: 9px;
   padding: 10px;
   border: 1px solid var(--line);
@@ -114,6 +116,8 @@
   box-shadow: 0 8px 22px var(--shadow);
   font-size: .8125rem;
 }
+
+.artwork-popover[data-custom-picker='true'] { width: min(26rem, calc(100vw - 72px)); }
 
 .artwork-popover header,
 .colour-picker-rgb,
@@ -172,6 +176,8 @@
   color: var(--quiet);
   text-align: end;
 }
+
+.colour-picker-advanced label { margin-top: 6px; }
 
 .colour-picker-recents {
   display: grid;

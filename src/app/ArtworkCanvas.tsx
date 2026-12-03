@@ -19,6 +19,7 @@ interface ArtworkCanvasProps {
   readonly viewSize?: Pick<ArtworkSurface, 'width' | 'height'>;
   readonly editor?: ArtworkEditor;
   readonly keepSource?: boolean;
+  readonly blendWithSource?: boolean;
   readonly layers?: readonly ArtworkPreviewLayer[];
   readonly sourceHighlight?: PixelPoint;
   readonly readOnly?: boolean;
@@ -161,7 +162,7 @@ function drawArtwork(canvas: HTMLCanvasElement, surface: ArtworkSurface, artwork
   }
 }
 
-export function ArtworkCanvas({ surface, viewSize, editor, layers, keepSource, sourceHighlight, readOnly, zoom, label, paths, findPlacement, onInspect, onPickPixel }: ArtworkCanvasProps) {
+export function ArtworkCanvas({ surface, viewSize, editor, layers, keepSource, blendWithSource, sourceHighlight, readOnly, zoom, label, paths, findPlacement, onInspect, onPickPixel }: ArtworkCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const lastDraw = useRef<{ surface: ArtworkSurface; artwork: Artwork; guidesOnly: boolean } | null>(null);
   const gesture = useRef<Gesture | null>(null);
@@ -176,7 +177,7 @@ export function ArtworkCanvas({ surface, viewSize, editor, layers, keepSource, s
     if (active && active.tool !== 'select') dispatch?.({ type: 'finish' });
   }, [dispatch, surface]);
 
-  const guidesOnly = Boolean(keepSource && layers !== undefined);
+  const guidesOnly = Boolean(keepSource && !blendWithSource && layers !== undefined);
   useLayoutEffect(() => {
     if (!canvasRef.current) return;
     const previous = lastDraw.current;
@@ -184,10 +185,10 @@ export function ArtworkCanvas({ surface, viewSize, editor, layers, keepSource, s
     drawArtwork(canvasRef.current, surface, artwork, previous?.surface === surface && !previous.guidesOnly ? previous.artwork : null, guidesOnly);
     lastDraw.current = { surface, artwork, guidesOnly };
   }, [surface, artwork, guidesOnly]);
-  const previewClip = useMemo(() => guidesOnly && surface.placements.length > 0
+  const previewClip = useMemo(() => keepSource && surface.placements.length > 0
     ? 'path("' + surface.placements.map(({ rect }) =>
       rectanglePath({ x: rect.x * zoom, y: rect.y * zoom, width: rect.width * zoom, height: rect.height * zoom })).join('') + '")'
-    : undefined, [guidesOnly, surface, zoom]);
+    : undefined, [keepSource, surface, zoom]);
 
   const selectionPath = useMemo(() => {
     if (!selection || readOnly) return '';
@@ -216,7 +217,7 @@ export function ArtworkCanvas({ surface, viewSize, editor, layers, keepSource, s
 
   const start = (event: PointerEvent<HTMLCanvasElement>) => {
     if (!editor || readOnly || (event.button !== 0 && event.button !== 2) || gesture.current) return;
-    const { colour, secondaryColour, tool, dispatch, setPaintColour, rememberPaintColour, extensionHost } = editor;
+    const { paintColours, tool, dispatch, setPaintColour, rememberPaintColour, extensionHost } = editor;
     const secondary = event.button === 2;
     const sampling = event.altKey || tool === 'eyedropper';
     if (secondary && !sampling && tool !== 'pencil' && tool !== 'fill' && tool !== 'eraser') return;
@@ -236,7 +237,7 @@ export function ArtworkCanvas({ surface, viewSize, editor, layers, keepSource, s
       onPickPixel?.(position);
       return;
     }
-    const paintColour = tool === 'eraser' ? 0 : secondary ? secondaryColour : colour;
+    const { colour: paintColour, accepts } = tool === 'eraser' ? { colour: 0 } : paintColours[secondary ? 'secondary' : 'foreground'];
     if (typeof tool !== 'string') {
       extensionHost.clickTool(tool, tile, local.x, local.y);
     } else if (tool === 'inspect') {
@@ -244,11 +245,11 @@ export function ArtworkCanvas({ surface, viewSize, editor, layers, keepSource, s
       onPickPixel?.(position);
     } else if (tool === 'fill') {
       rememberPaintColour(paintColour);
-      dispatch({ type: 'fill', tile, point: local, colour: paintColour });
+      dispatch({ type: 'fill', tile, point: local, colour: paintColour, accepts });
     } else {
       if (tool !== 'select') {
         if (tool === 'pencil') rememberPaintColour(paintColour);
-        dispatch({ type: 'pencil', tile, point: local, colour: paintColour });
+        dispatch({ type: 'pencil', tile, point: local, colour: paintColour, accepts });
       }
       const active: Gesture = { pointerId: event.pointerId, button: event.button, tool, placement, anchor: local };
       gesture.current = active;
@@ -274,7 +275,7 @@ export function ArtworkCanvas({ surface, viewSize, editor, layers, keepSource, s
         width={width}
         height={height}
         className="pixel-canvas"
-        data-source-hidden={layers !== undefined && !keepSource}
+        data-source-hidden={layers !== undefined && !keepSource && !blendWithSource}
         role="img"
         aria-label={label}
         onPointerDown={start}

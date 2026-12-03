@@ -23,7 +23,7 @@ test('keeps the editor and PNG export available when an extension writer throws'
     await expect(saveProject).toBeEnabled();
     await fileMenu.click();
 
-    await page.getByRole('button', { name: 'Extensions', exact: true }).click();
+    await page.getByRole('button', { name: 'Tools and overlays', exact: true }).click();
     await page.getByRole('button', { name: 'Break tool' }).click();
     const zoom = await atlas.evaluate((canvas: HTMLCanvasElement) => canvas.getBoundingClientRect().width / canvas.width);
     const position = { x: 2.5 * zoom, y: 4.5 * zoom };
@@ -31,20 +31,20 @@ test('keeps the editor and PNG export available when an extension writer throws'
     await expect(page.getByText('Extension failing-extension tool "Break tool" failed.', { exact: false })).toHaveCount(1);
     await expect(page.locator('.editor-filename')).toHaveText('corner-full.png');
 
-    await page.getByRole('button', { name: 'Extensions', exact: true }).click();
+    await page.getByRole('button', { name: 'Tools and overlays', exact: true }).click();
     await page.getByRole('button', { name: 'Break estimate' }).click();
     await atlas.click({ position });
     await page.getByRole('contentinfo').locator('summary').click();
     await expect(page.getByText('must estimate its state size as a nonnegative integer.', { exact: false })).toBeVisible();
     await expect(page.locator('.editor-filename')).toHaveText('corner-full.png');
 
-    await page.getByRole('button', { name: 'Extensions', exact: true }).click();
+    await page.getByRole('button', { name: 'Tools and overlays', exact: true }).click();
     await page.getByRole('button', { name: 'Exceed budget' }).click();
     await atlas.click({ position });
     await expect(page.getByText('This extension edit exceeds the undo history budget.', { exact: false })).toBeVisible();
     await expect(page.locator('.editor-filename')).toHaveText('corner-full.png');
 
-    await page.getByRole('button', { name: 'Extensions', exact: true }).click();
+    await page.getByRole('button', { name: 'Tools and overlays', exact: true }).click();
     await page.getByRole('button', { name: 'Break writer' }).click();
     await atlas.click({ position });
 

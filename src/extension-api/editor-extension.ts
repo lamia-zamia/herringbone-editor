@@ -71,6 +71,18 @@ export interface ArtworkPanelProps {
   readonly setPaintColour: (target: PaintColourTarget, rgba: number) => void;
 }
 
+export type PaintPixelFilter = (rgba: number) => boolean;
+
+export interface PaintColourPickerProps {
+  readonly colour: number;
+  readonly settings: ExtensionUiSettings;
+  readonly readSelectedTile: () => ExtensionTile | undefined;
+  readonly readTiles: () => readonly ExtensionTile[];
+  readonly selection?: Rect;
+  readonly setColour: (rgba: number, accepts?: PaintPixelFilter) => void;
+  readonly transformSelection: (transform: (rgba: number) => number) => void;
+}
+
 export interface ArtworkPreviewChange {
   readonly tileId: string;
   readonly pixels: ExtensionTile['pixels'];
@@ -88,10 +100,12 @@ export interface ArtworkPreviewSource {
   readonly layoutVersion?: symbol;
   readonly isolatedAreas?: readonly Rect[];
   readonly readPixels: () => RgbaImage;
+  readonly readRegion?: (bounds: Rect) => RgbaImage;
   readonly changesSince?: (previous: ArtworkPreviewSource) => readonly ArtworkPreviewChange[] | undefined;
 }
 
 export interface ArtworkPreviewLayer {
+  readonly opacity?: number;
   readonly image: RgbaImage;
   readonly bounds: Rect;
   readonly inspectPixel?: (point: { readonly x: number; readonly y: number }) => readonly PixelInspectionField[];
@@ -110,6 +124,7 @@ export interface ArtworkPreviewDisplay {
   readonly generationControls?: ReactNode;
   readonly readOnly?: boolean;
   readonly keepSource?: boolean;
+  readonly blendWithSource?: boolean;
   readonly canvasControls?: ReactNode;
   readonly status?: ReactNode;
   readonly centerOn?: { readonly x: number; readonly y: number };
@@ -128,6 +143,7 @@ export interface WorkspaceControlsProps {
 }
 
 export interface ArtworkPreviewProps {
+  readonly foreground: number;
   readonly workspace: ArtworkWorkspace;
   readonly seed?: number;
   readonly source: ArtworkPreviewSource | null;
@@ -168,6 +184,7 @@ interface ExtensionCallbacks<State> {
     readonly click: (target: ToolTarget, state: State) => State | undefined;
   })[];
   readonly artworkPanel?: ComponentType<ArtworkPanelProps>;
+  readonly paintColourPicker?: ComponentType<PaintColourPickerProps>;
   readonly artworkPreview?: ComponentType<ArtworkPreviewProps>;
   readonly workspaceControls?: ComponentType<WorkspaceControlsProps>;
   readonly workspaceLabel?: string;
@@ -197,6 +214,7 @@ export interface EditorExtension {
   readonly tools: readonly ExtensionPart[];
   readonly overlays: readonly OverlayPart[];
   readonly artworkPanel?: ComponentType<ArtworkPanelProps>;
+  readonly paintColourPicker?: ComponentType<PaintColourPickerProps>;
   readonly artworkPreview?: ComponentType<ArtworkPreviewProps>;
   readonly workspaceControls?: ComponentType<WorkspaceControlsProps>;
   readonly workspaceLabel?: string;
@@ -234,7 +252,7 @@ export function checkMenus(menus: readonly EditorMenu[]): void {
 }
 
 function register<State>(definition: ExtensionCallbacks<State>, initial: State, codec?: ProjectStateCodec<State>): EditorExtension {
-  const { id, tools = [], overlays = [], artworkPanel, artworkPreview, workspaceControls, workspaceLabel, onSession, onWorkingSession, inspectPixel, validate } = definition;
+  const { id, tools = [], overlays = [], artworkPanel, paintColourPicker, artworkPreview, workspaceControls, workspaceLabel, onSession, onWorkingSession, inspectPixel, validate } = definition;
   checkPartIds([{ id }], 'extension');
   checkPartIds(tools, 'tool in extension ' + id);
   checkPartIds(overlays, 'overlay in extension ' + id);
@@ -269,6 +287,7 @@ function register<State>(definition: ExtensionCallbacks<State>, initial: State, 
     tools: tools.map(({ id, label }) => ({ id, label })),
     overlays: overlays.map(({ id, label, initiallyVisible }) => ({ id, label, initiallyVisible })),
     artworkPanel,
+    paintColourPicker,
     artworkPreview,
     workspaceControls,
     workspaceLabel,

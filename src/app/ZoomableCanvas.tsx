@@ -312,7 +312,8 @@ export function ZoomableCanvas({
             <div key={rect.x + ':' + rect.y} className="pixel-canvas canvas-tile-background" aria-hidden="true"
               style={{ left: rect.x * zoom, top: rect.y * zoom, width: rect.width * zoom, height: rect.height * zoom }} />
           ))}
-          <ArtworkCanvas surface={surface} viewSize={viewSize} layers={layers} keepSource={preview?.keepSource} sourceHighlight={preview && hover && placement ? point ?? undefined : undefined}
+          <ArtworkCanvas surface={surface} viewSize={viewSize} layers={layers} keepSource={preview?.keepSource} blendWithSource={preview?.blendWithSource}
+            sourceHighlight={preview && hover && placement ? point ?? undefined : undefined}
             editor={editor} readOnly={readOnly} zoom={zoom} paths={paths} label={label} findPlacement={findPlacement}
             onInspect={onInspect} onPickPixel={preview || editor?.extensionHost.hasPixelInspector ? setPicked : undefined} />
         </div>}

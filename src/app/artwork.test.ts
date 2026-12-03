@@ -63,6 +63,25 @@ describe('artwork commands', () => {
     ].flat());
   });
 
+  test('applies a guarded stroke and a marquee transform as separate undoable changes', () => {
+    const tile = {
+      ...transparentTile,
+      pixels: { ...transparentTile.pixels, pixels: Uint8Array.from([
+        ...clear, ...otherClear, ...clear, ...clear, ...clear, ...clear, ...clear, ...clear,
+      ]) },
+    };
+    const original = stateFor(tile);
+    const guarded = documentReducer(original, { ...pencil, tile, accepts: (rgba) => rgba === 0x1f2f3b00 });
+    const painted = documentReducer(documentReducer(guarded, drag), { type: 'finish' });
+    const selection = documentReducer(painted, { type: 'select', selection: { tileId: tile.id, rect: { x: 1, y: 0, width: 2, height: 1 } } });
+    const changed = documentReducer(selection, { type: 'transform-selection', transform: (rgba) => rgba === colour ? 0xabcdef00 : rgba });
+    expect(changed.session && Array.from(tileArtwork(changed.session.current.artwork, tile).pixels.slice(0, 16)))
+      .toEqual([...paint, ...otherClear, 171, 205, 239, 0, ...paint]);
+    const undone = documentReducer(changed, { type: 'undo' });
+    expect(undone.session?.current).toBe(painted.session?.current);
+    expect(documentReducer(undone, { type: 'undo' }).session?.current).toBe(original.session?.current);
+  });
+
   test('keeps redo through a no-op and clears it when a new edit lands', () => {
     const fill = { type: 'fill', tile: transparentTile, point, colour } as const;
     const painted = documentReducer(stateFor(transparentTile), fill);

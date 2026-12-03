@@ -36,7 +36,7 @@ export function ArtworkPreview({ surface, editor, seed, children }: {
   const atlasSource = useMemo(() => atlas && previewSource(atlas, editor.artwork), [atlas, editor.artwork]);
   if (!host) return children(undefined, {});
   const { Preview, fileName, readAtlasTiles, contextRevision } = host;
-  return <Preview workspace={host.workspace} seed={seed} source={source} atlasSource={atlasSource} readAtlasTiles={readAtlasTiles}
+  return <Preview foreground={editor.colour} workspace={host.workspace} seed={seed} source={source} atlasSource={atlasSource} readAtlasTiles={readAtlasTiles}
     fileName={fileName} contextRevision={contextRevision} visibleRegion={viewport?.region ?? null} zoom={viewport?.zoom ?? 1}
     strokeActive={editor.strokeActive} readBrushPoint={readBrushPoint}>
     {(display) => children(display, { preview: display, onVisibleRegion, onPreviewPoint })}

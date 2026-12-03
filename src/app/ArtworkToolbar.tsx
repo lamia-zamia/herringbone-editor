@@ -1,6 +1,6 @@
-import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
-import type { PaintColourTarget } from '../extension-api/editor-extension';
-import { extensionKey } from './extension-host';
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import type { EditorExtension, ExtensionUiSettings, PaintColourTarget, PaintPixelFilter } from '../extension-api/editor-extension';
+import { createTileSelector, extensionKey } from './extension-host';
 import { Icon } from './Icon';
 import { ARTWORK_TOOLS, BUILT_IN_TOOLS, type ArtworkEditor } from './useArtworkEditor';
 import { usePopoverDismissal } from './usePopoverDismissal';
@@ -21,21 +21,23 @@ interface ColourPickerProps {
   readonly colour: number;
   readonly recentColours: readonly number[];
   readonly target: PaintColourTarget;
-  readonly onColour: (colour: number) => void;
+  readonly onColour: (colour: number, accepts?: PaintPixelFilter) => void;
+  readonly picker?: (setColour: ColourPickerProps['onColour']) => ReactNode;
 }
 
-function ColourPicker({ colour, recentColours, target, onColour }: ColourPickerProps) {
+const selectArtwork = createTileSelector();
+
+function ColourPicker({ colour, recentColours, target, onColour, picker }: ColourPickerProps) {
   const [incompleteRgba, setIncompleteRgba] = useState<string | null>(null);
   const fieldHelpId = useId();
   const alpha = colour & 255;
   const rgba = rgbaHex(colour);
-  const updateColour = (next: number) => {
+  const updateColour = (next: number, accepts?: PaintPixelFilter) => {
     setIncompleteRgba(null);
-    onColour(next);
+    onColour(next, accepts);
   };
 
-  return (
-    <>
+  const rgbaControls = <>
       <label className="colour-picker-rgb">
         Color
         <input type="color" value={rgba.slice(0, 7)}
@@ -47,6 +49,11 @@ function ColourPicker({ colour, recentColours, target, onColour }: ColourPickerP
           onChange={(event) => updateColour((colour >>> 8) * 256 + event.target.valueAsNumber)} />
         <span>{alpha}</span>
       </label>
+  </>;
+
+  return (
+    <>
+      {!picker && rgbaControls}
       <label className="colour-picker-hex">
         Exact RGBA
         <input type="text" aria-label={target === 'foreground' ? 'RGBA paint colour' : 'Secondary RGBA paint colour'}
@@ -58,6 +65,11 @@ function ColourPicker({ colour, recentColours, target, onColour }: ColourPickerP
           }} />
       </label>
       {incompleteRgba !== null && <div className="colour-picker-feedback" id={fieldHelpId}>Enter #RRGGBBAA.</div>}
+      {picker?.(updateColour)}
+      {picker && <details className="colour-picker-advanced">
+        <summary>RGBA controls</summary>
+        {rgbaControls}
+      </details>}
       {recentColours.length > 0 && (
         <div className="colour-picker-recents" role="group" aria-label="Recent colors">
           <span>Recent</span>
@@ -73,17 +85,31 @@ function ColourPicker({ colour, recentColours, target, onColour }: ColourPickerP
   );
 }
 
-export function ArtworkToolbar({ editor }: { editor: ArtworkEditor }) {
+export function ArtworkToolbar({ editor, selectedTileId, picker }: {
+  editor: ArtworkEditor;
+  selectedTileId: string | null;
+  picker?: { Component: NonNullable<EditorExtension['paintColourPicker']>; settings: ExtensionUiSettings };
+}) {
   const { tool, setTool, colour, secondaryColour, recentColours, setPaintColour, extensionHost } = editor;
   const [open, setOpen] = useState<Popover | null>(null);
   const rail = useRef<HTMLDivElement>(null);
   const popover = useRef<HTMLDivElement>(null);
   const popoverId = useId();
   const headingId = useId();
+  const tiles = editor.session?.current.draft.tiles;
+  const { artwork, selection } = editor;
+  const activeTileId = selection?.tileId ?? selectedTileId;
+  const Picker = picker?.Component;
+  const readTiles = useCallback(() => tiles?.map((tile) => selectArtwork(artwork, tile)) ?? [], [tiles, artwork]);
+  const readSelectedTile = useCallback(() => {
+    const tile = tiles?.find(({ id }) => id === activeTileId);
+    return tile && selectArtwork(artwork, tile);
+  }, [tiles, artwork, activeTileId]);
 
   useEffect(() => {
     if (!open) return;
-    const initialFocus = popover.current?.querySelector<HTMLElement>('input, .artwork-extension-tool')
+    const initialFocus = [...popover.current?.querySelectorAll<HTMLElement>('input, .artwork-extension-tool') ?? []]
+      .find((element) => element.getClientRects().length > 0)
       ?? popover.current?.querySelector<HTMLElement>('.artwork-popover-close');
     initialFocus?.focus({ preventScroll: true });
   }, [open]);
@@ -118,19 +144,20 @@ export function ArtworkToolbar({ editor }: { editor: ArtworkEditor }) {
         ))}
       </div>
       {(extensionHost.tools.length > 0 || extensionHost.overlays.length > 0) && (
-        <button type="button" className="artwork-tool-button" aria-label="Extensions" aria-haspopup="dialog"
+        <button type="button" className="artwork-tool-button" aria-label="Tools and overlays" aria-haspopup="dialog"
           aria-expanded={open === 'extensions'} aria-controls={open === 'extensions' ? popoverId : undefined}
-          data-artwork-popover="extensions" data-tool-tooltip="Extensions" data-active={typeof tool !== 'string'}
+          data-artwork-popover="extensions" data-tool-tooltip="Tools and overlays" data-active={typeof tool !== 'string'}
           onClick={() => setOpen((current) => current === 'extensions' ? null : 'extensions')}>
           <Icon name="layers" />
         </button>
       )}
       {open && (
-        <div className="artwork-popover" id={popoverId} role="dialog" aria-labelledby={headingId} ref={popover}>
+        <div className="artwork-popover" data-custom-picker={open !== 'extensions' && Boolean(picker)}
+          id={popoverId} role="dialog" aria-labelledby={headingId} ref={popover}>
           <header>
-            <strong id={headingId}>{open === 'extensions' ? 'Extensions' : colours[open]}</strong>
+            <strong id={headingId}>{open === 'extensions' ? 'Tools and overlays' : colours[open]}</strong>
             <button type="button" className="artwork-tool-button artwork-popover-close"
-              aria-label={open === 'extensions' ? 'Close extensions' : 'Close color picker'} onClick={() => close(true)}>
+              aria-label={open === 'extensions' ? 'Close tools and overlays' : 'Close color picker'} onClick={() => close(true)}>
               <Icon name="x" />
             </button>
           </header>
@@ -155,7 +182,10 @@ export function ArtworkToolbar({ editor }: { editor: ArtworkEditor }) {
             </div>
           ) : (
             <ColourPicker key={open} target={open} colour={open === 'foreground' ? colour : secondaryColour}
-              recentColours={recentColours} onColour={(next) => setPaintColour(open, next)} />
+              recentColours={recentColours} onColour={(next, accepts) => setPaintColour(open, next, accepts)}
+              picker={picker && Picker && ((setColour) => <Picker settings={picker.settings} colour={editor.paintColours[open].colour}
+                readTiles={readTiles} readSelectedTile={readSelectedTile} selection={selection?.rect}
+                setColour={setColour} transformSelection={(transform) => editor.dispatch({ type: 'transform-selection', transform })} />)} />
           )}
         </div>
       )}

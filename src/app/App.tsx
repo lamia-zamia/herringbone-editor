@@ -143,6 +143,7 @@ export function EditorWorkspace({ extensions, extensionRevision, active = true, 
     config, tiles: atlasTiles.map((tile) => ({ ...tile, pixels: tileArtwork(artwork, tile) })),
   }) : undefined, [activeExtension, atlasTiles, config, artwork]);
   const Preview = previewExtension?.artworkPreview;
+  const pickerExtension = extensions.find(({ paintColourPicker }) => paintColourPicker);
   const WorkspaceControls = previewExtension?.workspaceControls;
   const controlSettings = useMemo(() => previewExtension && openExtensionSession(previewExtension.id), [previewExtension]);
   const fileName = session?.fileName ?? '';
@@ -273,7 +274,8 @@ export function EditorWorkspace({ extensions, extensionRevision, active = true, 
             <div className="workspace-body">
               {(workspaceView !== 'seams' || selectedTile) && (
                 <div className="workspace-tools">
-                  <ArtworkToolbar editor={editor} />
+                  <ArtworkToolbar editor={editor} selectedTileId={selectedTileId} picker={pickerExtension?.paintColourPicker
+                    ? { Component: pickerExtension.paintColourPicker, settings: workingSession.extension(pickerExtension.id) } : undefined} />
                   {extensions.map(({ id, artworkPanel: Panel }) => Panel && (
                     <Panel key={id + workingSession.documentId} fileName={session?.fileName ?? ''} contextRevision={extensionRevision}
                       settings={workingSession.extension(id)}

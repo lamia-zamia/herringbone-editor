@@ -38,7 +38,7 @@ In Atlas, Map and Seams, hovering shows the pixel position, its exact RGBA value
 
 Left click paints with the foreground colour and right click uses the secondary colour. Hold Alt and click either button to sample into its swatch. **X** swaps the swatches. Click a swatch for the colour picker, recent colours, alpha and exact `#RRGGBBAA` entry. Alpha `00` paints a transparent sample. Painting an instance updates its source tile and every visible copy, including on the current map.
 
-Extensions can add their own tools, and overlay checkboxes, to the same toolbar.
+The extra tools and overlay controls appear on the tool shelf when available.
 
 ## Keyboard shortcuts
 

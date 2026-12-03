@@ -29,3 +29,28 @@ it('reports edits in each visible placement, including clipped tiles and undo', 
   expect(after.changesSince?.(after)).toEqual([]);
   expect(after.changesSince?.(previewSource({ ...surface }, new Map()))).toBeUndefined();
 });
+
+it('reads exact cropped regions before and after the full snapshot is composed', () => {
+  const tile: Tile = {
+    id: 'foreground', orientation: 'H', labels: [0, 0, 0, 0, 0, 0], variantX: 0, variantY: 0,
+    atlasBounds: { x: 0, y: 0, width: 2, height: 1 },
+    pixels: { width: 2, height: 1, pixels: Uint8Array.of(255, 0, 0, 112, 0, 255, 0, 17) },
+  };
+  const rect = { x: 1, y: 1, width: 2, height: 2 };
+  const surface = {
+    width: 4, height: 3, background: { width: 4, height: 3, pixels: new Uint8Array(48).fill(60) },
+    clearedAreas: [{ x: 0, y: 1, width: 2, height: 1 }],
+    placements: [{ tile, rect: { ...tile.atlasBounds, y: 2 } }],
+  };
+  const expected = { width: 2, height: 2, pixels: Uint8Array.of(
+    0, 0, 0, 0, 60, 60, 60, 60, 0, 255, 0, 17, 60, 60, 60, 60,
+  ) };
+  const preview = previewSource(surface, new Map());
+  expect(preview.readRegion?.(rect)).toEqual(expected);
+  preview.readPixels();
+  expect(preview.readRegion?.(rect)).toEqual(expected);
+  const isolated = previewSource(surface, new Map(), true);
+  expect(isolated.readRegion?.(rect)?.pixels).toEqual(Uint8Array.of(
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 255, 0, 17, 0, 0, 0, 0,
+  ));
+});
