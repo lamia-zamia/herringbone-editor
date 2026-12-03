@@ -134,14 +134,18 @@ export function ArtworkToolbar({ editor, selectedTileId, picker }: {
           </button>
         );
       })}
-      <div className="artwork-swatches" role="group" aria-label="Paint colors">
-        {(['secondary', 'foreground'] as const).map((target) => (
-          <button type="button" className={`artwork-swatch artwork-swatch-${target}`} key={target}
-            style={swatchStyle(target === 'foreground' ? colour : secondaryColour)}
-            aria-label={colours[target]} aria-haspopup="dialog" aria-expanded={open === target}
-            aria-controls={open === target ? popoverId : undefined} data-artwork-popover={target} data-tool-tooltip={colours[target]}
-            onClick={() => setOpen((current) => current === target ? null : target)} />
-        ))}
+      <div className="artwork-colours" role="group" aria-label="Paint colors">
+        {picker && <span className="artwork-palette-label" aria-hidden="true">Palette</span>}
+        <div className="artwork-swatches">
+          {(['secondary', 'foreground'] as const).map((target) => (
+            <button type="button" className={`artwork-swatch artwork-swatch-${target}`} key={target}
+              style={swatchStyle(target === 'foreground' ? colour : secondaryColour)}
+              aria-label={colours[target]} aria-haspopup="dialog" aria-expanded={open === target}
+              aria-controls={open === target ? popoverId : undefined} data-artwork-popover={target}
+              data-tool-tooltip={picker ? colours[target] + ' · Open palette' : colours[target]}
+              onClick={() => setOpen((current) => current === target ? null : target)} />
+          ))}
+        </div>
       </div>
       {(extensionHost.tools.length > 0 || extensionHost.overlays.length > 0) && (
         <button type="button" className="artwork-tool-button" aria-label="Tools and overlays" aria-haspopup="dialog"

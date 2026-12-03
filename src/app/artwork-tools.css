@@ -58,11 +58,22 @@
   content: attr(data-tool-tooltip);
 }
 
+.artwork-colours {
+  display: grid;
+  justify-items: center;
+  margin-top: 4px;
+}
+
+.artwork-palette-label {
+  color: var(--quiet);
+  font-size: .75rem;
+  line-height: 1.25;
+}
+
 .artwork-swatches {
   position: relative;
   width: 31px;
   height: 34px;
-  margin-top: 4px;
 }
 
 .artwork-toolbar .artwork-swatch {
