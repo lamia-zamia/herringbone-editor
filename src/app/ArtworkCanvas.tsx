@@ -289,10 +289,15 @@ export function ArtworkCanvas({ surface, viewSize, editor, layers, keepSource, b
     const stroke = (operation: PixelToolStroke, paint?: boolean) => {
       const active: Gesture = { ...pointer, tool: 'stroke', point };
       capture(active);
-      dispatch({ type: 'stroke-start', operation, targets: new Map([[tile, [local]]]), paint });
+      const targets = new Map([[tile, [local]]]);
+      dispatch({ type: 'stroke-start', operation, targets, paint });
       const interval = operation.repeatInterval;
       if (interval && Number.isFinite(interval) && interval > 0) {
         active.timer = window.setInterval(() => {
+          if (operation.connectedRegion) {
+            dispatch({ type: 'stroke-repeat', targets });
+            return;
+          }
           const target = resolveTarget(active.point);
           if (target) dispatch({ type: 'stroke-repeat', targets: new Map([[target.tile, [localPoint(active.point, target.rect)]]]) });
         }, interval);

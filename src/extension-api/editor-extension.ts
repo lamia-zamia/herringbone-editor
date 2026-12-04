@@ -168,7 +168,7 @@ interface ExtensionPart {
 
 export interface PixelToolStroke {
   readonly apply: (rgba: number) => number;
-  readonly connectedRegion?: (rgba: number) => boolean;
+  readonly connectedRegion?: (rgba: number, seed: number) => boolean;
   readonly repeatInterval?: number;
 }
 

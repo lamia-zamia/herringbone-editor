@@ -89,21 +89,52 @@ describe('artwork commands', () => {
     expect(undone.undo).toHaveLength(0);
   });
 
-  test('repeats only the current sample and preserves drag deduplication', () => {
+  test('repeats the current pixel and preserves drag deduplication', () => {
     const original = stateFor(transparentTile);
     const targets = new Map([[transparentTile, [point]]]);
     const apply = (rgba: number) => rgba + 0x01010100;
     const started = documentReducer(original, {
-      type: 'stroke-start', operation: { apply, connectedRegion: () => true }, targets,
+      type: 'stroke-start', operation: { apply }, targets,
     });
     const repeated = documentReducer(started, { type: 'stroke-repeat', targets });
     const dragged = documentReducer(repeated, { type: 'stroke-drag', targets });
     expect(dragged).toBe(repeated);
     expect(repeated.session && Array.from(tileArtwork(repeated.session.current.artwork, transparentTile).pixels.slice(0, 12)))
-      .toEqual([[33, 49, 61, 0], [32, 48, 60, 0], [32, 48, 60, 0]].flat());
+      .toEqual([[33, 49, 61, 0], clear, clear].flat());
     const finished = documentReducer(repeated, { type: 'finish' });
     expect(documentReducer(finished, { type: 'stroke-repeat', targets })).toBe(finished);
     expect(documentReducer(finished, { type: 'undo' }).session?.current).toBe(original.session?.current);
+  });
+
+  test('repeats the original region within a marquee after its source samples change', () => {
+    const seed = [10, 10, 10, 191];
+    const neighbor = [10, 10, 10, 63];
+    const other = [11, 11, 11, 255];
+    const tile = {
+      ...transparentTile,
+      pixels: { ...transparentTile.pixels, pixels: Uint8Array.from([
+        seed, neighbor, other, seed,
+        seed, clear, clear, clear,
+      ].flat()) },
+    };
+    const original = documentReducer(stateFor(tile), {
+      type: 'select', selection: { tileId: tile.id, rect: { x: 0, y: 0, width: 3, height: 1 } },
+    });
+    const targets = new Map([[tile, [point]]]);
+    const started = documentReducer(original, {
+      type: 'stroke-start', targets, operation: {
+        apply: (rgba) => rgba + 0x01010100,
+        connectedRegion: (rgba, seed) => rgba >>> 8 === seed >>> 8,
+      },
+    });
+    const dragged = documentReducer(started, { type: 'stroke-drag', targets: new Map([[tile, [{ x: 2, y: 0 }]]]) });
+    expect(dragged).toBe(started);
+    const repeated = documentReducer(dragged, { type: 'stroke-repeat', targets });
+    expect(repeated.session && Array.from(tileArtwork(repeated.session.current.artwork, tile).pixels))
+      .toEqual([[12, 12, 12, 191], [12, 12, 12, 63], other, seed, seed, clear, clear, clear].flat());
+    const undone = documentReducer(documentReducer(repeated, { type: 'finish' }), { type: 'undo' });
+    expect(undone.session?.current).toBe(original.session?.current);
+    expect(documentReducer(undone, { type: 'redo' }).session?.current).toBe(repeated.session?.current);
   });
 
   test('transforms mixed connected samples even when the starting sample stays unchanged', () => {

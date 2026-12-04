@@ -2,7 +2,7 @@ import type { Tile, TilesetConfig } from '../core/tileset';
 import { openDraft, rebuildAtlas, sameAtlasConfig, type AtlasDraft } from '../format-stb/atlas-draft';
 import type { RgbaImage } from '../core/rgba-image';
 import type { ExtensionInstance, PixelToolStroke } from '../extension-api/editor-extension';
-import { fillPixels, mapStrokePixels, tileArtwork, transformPixels, type Artwork, type PixelPoint, type TileSelection } from './artwork';
+import { fillPixels, mapStrokePixels, repeatStrokeRegion, tileArtwork, transformPixels, type Artwork, type PixelPoint, type TileSelection } from './artwork';
 import type { ExtensionData, ExtensionState } from './extension-host';
 import type { MapSettings } from './map-settings';
 
@@ -148,6 +148,13 @@ function applyStroke(state: DocumentState, session: DocumentSession, stroke: Str
   let visits: Map<string, Uint8Array> | undefined;
   for (const [tile, points] of targets) {
     const image = tileArtwork(artwork ?? current.artwork, tile);
+    if (repeat && stroke.operation.connectedRegion) {
+      const region = stroke.visits?.get(tile.id);
+      if (!region) continue;
+      const edited = repeatStrokeRegion(image, region, operation.apply);
+      if (edited !== image) (artwork ??= new Map(current.artwork)).set(tile.id, edited);
+      continue;
+    }
     const previousVisits = trackVisits ? (visits ?? stroke.visits)?.get(tile.id) : undefined;
     const selection = stroke.selection?.tileId === tile.id ? stroke.selection.rect : null;
     const result = mapStrokePixels(image, points, selection, operation, previousVisits, trackVisits);
@@ -221,8 +228,10 @@ export function documentReducer(state: DocumentState, action: DocumentAction, bu
         before: current, operation: action.operation, visits: action.paint ? undefined : new Map(), selection: state.selection,
       }, action.targets);
     case 'stroke-drag':
+      return state.stroke && !state.stroke.operation.connectedRegion
+        ? applyStroke(state, session, state.stroke, action.targets) : state;
     case 'stroke-repeat':
-      return state.stroke ? applyStroke(state, session, state.stroke, action.targets, action.type === 'stroke-repeat') : state;
+      return state.stroke ? applyStroke(state, session, state.stroke, action.targets, true) : state;
     case 'finish':
     case 'checkpoint':
       return finish(state, budget, action.type === 'checkpoint');

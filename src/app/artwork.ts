@@ -60,51 +60,55 @@ export function* linePixels(from: PixelPoint, to: PixelPoint): Generator<PixelPo
 export function mapStrokePixels(image: RgbaImage, points: Iterable<PixelPoint>, selection: Rect | null,
   { apply, connectedRegion }: PixelToolStroke, previousVisits?: Uint8Array, trackVisits = true) {
   const bounds = selection ?? { x: 0, y: 0, width: image.width, height: image.height };
-  let pixels = image.pixels;
-  const samples = new DataView(pixels.buffer, pixels.byteOffset, pixels.byteLength);
-  let output: DataView | undefined;
   let visits: Uint8Array | undefined;
 
-  const paint = (offset: number, original: number) => {
-    if (trackVisits) {
+  function* offsets() {
+    const { pixels } = image;
+    const samples = new DataView(pixels.buffer, pixels.byteOffset, pixels.byteLength);
+    for (const point of points) {
+      if (!rectContains(bounds, point.x, point.y)) continue;
+      const start = pixelOffset(image, point);
+      if ((visits ?? previousVisits)?.[start / 4]) continue;
+      if (!connectedRegion) {
+        if (trackVisits) {
+          visits ??= previousVisits?.slice() ?? new Uint8Array(image.width * image.height);
+          visits[start / 4] = 1;
+        }
+        yield start;
+        continue;
+      }
+      const seed = samples.getUint32(start);
+      if (!connectedRegion(seed, seed)) continue;
       visits ??= previousVisits?.slice() ?? new Uint8Array(image.width * image.height);
-      visits[offset / 4] = 1;
-    }
-    const next = apply(original);
-    if (original === next) return;
-    if (!output) {
-      pixels = pixels.slice();
-      output = new DataView(pixels.buffer);
-    }
-    writeColour(output, offset, next);
-  };
-
-  for (const point of points) {
-    if (!rectContains(bounds, point.x, point.y)) continue;
-    const start = pixelOffset(image, point);
-    if ((visits ?? previousVisits)?.[start / 4]) continue;
-    const original = samples.getUint32(start);
-    if (connectedRegion && !connectedRegion(original)) continue;
-    paint(start, original);
-    if (!connectedRegion) continue;
-    const queue = [start];
-    for (const offset of queue) {
-      const x = (offset / 4) % image.width;
-      const y = Math.floor(offset / (4 * image.width));
-      for (const next of [{ x: x - 1, y }, { x: x + 1, y }, { x, y: y - 1 }, { x, y: y + 1 }]) {
-        if (!rectContains(bounds, next.x, next.y)) continue;
-        const nextOffset = pixelOffset(image, next);
-        if (visits?.[nextOffset / 4]) continue;
-        const candidate = samples.getUint32(nextOffset);
-        if (connectedRegion(candidate)) {
-          paint(nextOffset, candidate);
-          queue.push(nextOffset);
+      visits[start / 4] = 1;
+      const queue = [start];
+      for (const offset of queue) {
+        yield offset;
+        const x = (offset / 4) % image.width;
+        const y = Math.floor(offset / (4 * image.width));
+        for (const next of [{ x: x - 1, y }, { x: x + 1, y }, { x, y: y - 1 }, { x, y: y + 1 }]) {
+          if (!rectContains(bounds, next.x, next.y)) continue;
+          const nextOffset = pixelOffset(image, next);
+          if (!visits[nextOffset / 4] && connectedRegion(samples.getUint32(nextOffset), seed)) {
+            visits[nextOffset / 4] = 1;
+            queue.push(nextOffset);
+          }
         }
       }
     }
   }
 
-  return { image: output ? { ...image, pixels } : image, visits: visits ?? previousVisits };
+  const edited = transformOffsets(image, offsets(), apply);
+  return { image: edited, visits: visits ?? previousVisits };
+}
+
+export function repeatStrokeRegion(image: RgbaImage, visits: Uint8Array, apply: PixelToolStroke['apply']): RgbaImage {
+  function* offsets() {
+    for (let index = 0; index < visits.length; index++) {
+      if (visits[index]) yield index * 4;
+    }
+  }
+  return transformOffsets(image, offsets(), apply);
 }
 
 export function fillPixels(image: RgbaImage, point: PixelPoint, colour: number, selection: Rect | null): RgbaImage {
@@ -120,21 +124,27 @@ function writeColour(output: DataView, offset: number, rgba: number) {
 }
 
 export function transformPixels(image: RgbaImage, bounds: Rect, transform: (rgba: number) => number): RgbaImage {
+  function* offsets() {
+    for (let y = bounds.y; y < bounds.y + bounds.height; y++) {
+      for (let x = bounds.x; x < bounds.x + bounds.width; x++) yield pixelOffset(image, { x, y });
+    }
+  }
+  return transformOffsets(image, offsets(), transform);
+}
+
+function transformOffsets(image: RgbaImage, offsets: Iterable<number>, transform: (rgba: number) => number): RgbaImage {
   let pixels = image.pixels;
   const source = new DataView(pixels.buffer, pixels.byteOffset, pixels.byteLength);
   let output: DataView | undefined;
-  for (let y = bounds.y; y < bounds.y + bounds.height; y++) {
-    for (let x = bounds.x; x < bounds.x + bounds.width; x++) {
-      const offset = pixelOffset(image, { x, y });
-      const previous = source.getUint32(offset);
-      const next = transform(previous);
-      if (next === previous) continue;
-      if (!output) {
-        pixels = pixels.slice();
-        output = new DataView(pixels.buffer);
-      }
-      writeColour(output, offset, next);
+  for (const offset of offsets) {
+    const previous = source.getUint32(offset);
+    const next = transform(previous);
+    if (next === previous) continue;
+    if (!output) {
+      pixels = pixels.slice();
+      output = new DataView(pixels.buffer);
     }
+    writeColour(output, offset, next);
   }
   return output ? { ...image, pixels } : image;
 }
