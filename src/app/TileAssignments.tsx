@@ -1,3 +1,4 @@
+import { Button, Disclosure } from './controls';
 import { useState } from 'react';
 import type { Tile } from '../core/tileset';
 import type { AtlasDraft, AtlasDraftAnalysis } from '../format-stb/atlas-draft';
@@ -27,8 +28,7 @@ export function TileAssignments({ tile, draft, analysis, onChange, onSwapArtwork
         {destination ? 'Target slot ' + atlasSlotId(destination) : 'No valid target slot'}
         {conflicting && ` · ${claimants?.length} claims`}
       </p>
-      <details onToggle={(event) => setShowActions(event.currentTarget.open)}>
-        <summary>Tile actions</summary>
+      <Disclosure label="Tile actions" onToggle={(event) => setShowActions(event.currentTarget.open)}>
         {showActions && (
           <div className="tile-assignment-actions">
             <div className="config-fields">
@@ -47,10 +47,10 @@ export function TileAssignments({ tile, draft, analysis, onChange, onSwapArtwork
               <AtlasChoice label="Swap artwork with" values={others} valueFor={({ id }) => id} labelFor={({ id }) => id}
                 onChoose={onSwapArtwork} />
             )}
-            <button type="button" onClick={onRemove}>Remove tile from draft</button>
+            <Button onClick={onRemove}>Remove tile from draft</Button>
           </div>
         )}
-      </details>
+      </Disclosure>
     </section>
   );
 }

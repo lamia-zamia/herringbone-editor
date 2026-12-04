@@ -107,9 +107,7 @@ export function mapStrokePixels(image: RgbaImage, points: Iterable<PixelPoint>, 
   return { image: output ? { ...image, pixels } : image, visits: visits ?? previousVisits };
 }
 
-export function paintPixels(image: RgbaImage, point: PixelPoint, colour: number, selection: Rect | null, previous: PixelPoint | null,
-  fill: boolean): RgbaImage {
-  if (!fill) return mapStrokePixels(image, linePixels(previous ?? point, point), selection, { apply: () => colour }, undefined, false).image;
+export function fillPixels(image: RgbaImage, point: PixelPoint, colour: number, selection: Rect | null): RgbaImage {
   if (!rectContains(selection ?? { x: 0, y: 0, width: image.width, height: image.height }, point.x, point.y)) return image;
   const target = readColour(image.pixels, pixelOffset(image, point));
   if (target === colour) return image;

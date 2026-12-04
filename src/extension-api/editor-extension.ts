@@ -81,7 +81,6 @@ export interface PaintColourPickerProps {
   readonly readTiles: () => readonly ExtensionTile[];
   readonly selection?: Rect;
   readonly setColour: (target: PaintColourTarget, rgba: number) => void;
-  readonly transformSelection: (transform: (rgba: number) => number) => void;
 }
 
 export interface ArtworkPreviewChange {
@@ -123,6 +122,7 @@ export interface ArtworkPreviewPlacementLayout {
 
 export interface ArtworkPreviewDisplay {
   readonly layers?: readonly ArtworkPreviewLayer[];
+  readonly annotations?: ReactNode;
   readonly sourceLayout?: ArtworkPreviewPlacementLayout;
   readonly generationControls?: ReactNode;
   readonly readOnly?: boolean;
@@ -169,12 +169,17 @@ interface ExtensionPart {
 export interface PixelToolStroke {
   readonly apply: (rgba: number) => number;
   readonly connectedRegion?: (rgba: number) => boolean;
+  readonly repeatInterval?: number;
+}
+
+export interface PixelToolSettingsProps extends Pick<PaintColourPickerProps, 'settings' | 'selection' | 'readSelectedTile'> {
+  readonly transformSelection: (transform: (rgba: number) => number) => void;
 }
 
 export interface PixelTool extends ExtensionPart {
   readonly icon: ReactNode;
   readonly tooltip: string;
-  readonly settings?: ComponentType<{ readonly settings: ExtensionUiSettings }>;
+  readonly settings?: ComponentType<PixelToolSettingsProps>;
   readonly begin: (settings: ExtensionUiSettings, button: 'primary' | 'secondary') => PixelToolStroke;
 }
 

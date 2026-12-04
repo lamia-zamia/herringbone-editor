@@ -1,3 +1,4 @@
+import { Button } from './controls';
 import { useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { SLOT_NAMES } from '../core/connectors';
@@ -188,8 +189,8 @@ export function NeighbourView({ tileset, tile, editor, generationTiles, workingS
         editor={editor}
         controls={<>
           {viewportControls}
-          <button type="button" className="viewport-icon-button" aria-label="Open in Atlas" title={'Open ' + sourceTile.id + ' in Atlas'}
-            onClick={() => onOpenSource(sourceTile.id)}><Icon name="blocks" /></button>
+          <Button className="viewport-icon-button" aria-label="Open in Atlas" title={'Open ' + sourceTile.id + ' in Atlas'}
+            onClick={() => onOpenSource(sourceTile.id)}><Icon name="blocks" /></Button>
         </>}
         label="Seam context artwork"
         outlines={outlines}

@@ -1,3 +1,4 @@
+import { Button } from './controls';
 import { useState } from 'react';
 import type { Tile } from '../core/tileset';
 import type { AtlasDraftAnalysis } from '../format-stb/atlas-draft';
@@ -35,18 +36,18 @@ export function AtlasIssueList({ analysis, onInspectSlot, onInspectTile }: Atlas
       {(invalid.length > 0 || conflicting.length > 0 || empty.length > 0) && (
         <ul className="atlas-layout-issue-list">
           {invalid.map((id) => (
-            <li key={id}><button type="button" onClick={() => onInspectTile(id)}><strong>{id}</strong> Invalid assignment</button></li>
+            <li key={id}><Button onClick={() => onInspectTile(id)}><strong>{id}</strong> Invalid assignment</Button></li>
           ))}
           {conflicting.map((slot) => (
             <li key={atlasSlotId(slot)}>
-              <button type="button" onClick={() => onInspectSlot(slot)}>
+              <Button onClick={() => onInspectSlot(slot)}>
                 <strong>{atlasSlotId(slot)}</strong> Conflict · {claims.get(slot)?.length} tiles
-              </button>
+              </Button>
             </li>
           ))}
           {empty.map((slot) => (
             <li key={atlasSlotId(slot)}>
-              <button type="button" onClick={() => onInspectSlot(slot)}><strong>{atlasSlotId(slot)}</strong> Empty slot</button>
+              <Button onClick={() => onInspectSlot(slot)}><strong>{atlasSlotId(slot)}</strong> Empty slot</Button>
             </li>
           ))}
         </ul>
@@ -97,11 +98,11 @@ export function AtlasSlotDetails({
         </>
       ) : (
         <div className="atlas-layout-repair-actions">
-          {movable && <button type="button" onClick={() => onAssign(slot)}>Move {selectedTile.id} here</button>}
+          {movable && <Button onClick={() => onAssign(slot)}>Move {selectedTile.id} here</Button>}
           {canRebuild && (
-            <button type="button" onClick={onRebuild} title="Rebuilds the source atlas">
+            <Button onClick={onRebuild} title="Rebuilds the source atlas">
               {missing.length === 1 ? 'Add blank tile' : 'Fill empty slots and rebuild'}
-            </button>
+            </Button>
           )}
           {!movable && !canRebuild && <p>Select a tile with the same orientation to move it here.</p>}
         </div>

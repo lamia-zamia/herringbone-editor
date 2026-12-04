@@ -30,13 +30,15 @@ In Atlas, Map and Seams, hovering shows the pixel position, its exact RGBA value
 | Tool | Key | Action |
 |---|---|---|
 | Inspect | V | Select the source tile under the cursor. |
-| Pencil | B | Paint single pixels. A stroke stays in its starting tile instance. |
+| Pencil | B | Paint single pixels along the pointer path. |
 | Eraser | E | Clear pixels to transparent. |
 | Fill | G | Fill pixels with matching RGBA connected along their edges. |
 | Eyedropper | I | Sample a pixel's exact RGBA, including RGB under zero alpha. |
 | Select area | M | Drag a rectangle to limit painting on that source tile. |
 
 Left click paints with the foreground colour and right click uses the secondary colour. Hold Alt and click either button to sample into its swatch. **X** swaps the swatches. Click a swatch for the colour picker, recent colours, alpha and exact `#RRGGBBAA` entry. Alpha `00` paints a transparent sample. Painting an instance updates its source tile and every visible copy, including on the current map.
+
+Pencil and Eraser can cross tile boundaries in Atlas, Map and Seams. They skip atlas guides and empty margins. Undo or redo the entire stroke in one step.
 
 The extra tools and overlay controls appear on the tool shelf when available.
 

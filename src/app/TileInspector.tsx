@@ -1,3 +1,4 @@
+import { Button } from './controls';
 import { SLOT_NAMES, slotLabelCounts, slotLayout } from '../core/connectors';
 import { mapSlots, SLOT_INDICES, type SlotIndex, type Tile, type TilesetConfig } from '../core/tileset';
 import { tileArtwork } from './artwork';
@@ -45,13 +46,13 @@ export function TileInspector({ config, compatibleTileCount, tile, editor, selec
           {SLOT_INDICES.map((slot) => {
             const { family, position } = geometry[slot];
             return (
-            <button type="button" key={slot} className="tile-connector"
+            <Button key={slot} className="tile-connector"
               style={{ left: `${position[0] * shortSide / width * 100}%`, top: `${position[1] * shortSide / height * 100}%` }}
               aria-label={`Connector ${SLOT_NAMES[slot]}, family ${family}, label ${tile.labels[slot]}`}
               title={`Connector ${SLOT_NAMES[slot]} · Family ${family} · Label ${tile.labels[slot]}`}
               aria-pressed={selectedSlot === slot} onClick={() => onSelectSlot(selectedSlot === slot ? null : slot)}>
               {editable ? tile.labels[slot] : SLOT_NAMES[slot]}
-            </button>
+            </Button>
             );
           })}
         </div>
@@ -84,10 +85,10 @@ function ConnectorLabels({ label, count, name, onChange }: {
   return (
     <>
       {(label < 0 || label >= count) && <p className="atlas-layout-conflict-text">Label {label} is out of range.</p>}
-      <div className="tile-connector-labels" role="group" aria-label={`Connector ${name} label`}>
+      <div className="tile-connector-labels" role="group" aria-label={"`Connector $" + (name) + " label`"}>
         {Array.from({ length: count }, (_, value) => (
-          <button type="button" key={value} aria-pressed={value === label} aria-label={`Set connector ${name} to label ${value}`}
-            onClick={() => onChange(value)}>{value}</button>
+          <Button key={value} aria-pressed={value === label} aria-label={`Set connector ${name} to label ${value}`}
+            onClick={() => onChange(value)}>{value}</Button>
         ))}
       </div>
     </>

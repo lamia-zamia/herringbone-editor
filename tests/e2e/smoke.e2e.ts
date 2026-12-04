@@ -534,7 +534,12 @@ test('edits a connector and repairs the resulting atlas slot conflict', async ({
 
   const issues = page.getByRole('button', { name: '2 layout issues' });
   await issues.click();
-  await page.getByRole('button', { name: /Conflict · 2 tiles/ }).click();
+  const conflict = page.getByRole('button', { name: /Conflict · 2 tiles/ });
+  await expect(conflict).toBeVisible();
+  await page.locator('.editor-brand').click();
+  await expect(conflict).toBeHidden();
+  await issues.click();
+  await conflict.click();
   await page.getByRole('combobox', { name: 'Move H0 to an empty slot' }).selectOption('H0');
   await expect(issues).toHaveCount(0);
   expect(await atlas.evaluate((canvas, original) => canvas === original, originalCanvas)).toBe(true);

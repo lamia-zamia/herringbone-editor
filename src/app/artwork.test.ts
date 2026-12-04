@@ -2,7 +2,7 @@ import { describe, expect, test, vi } from 'vitest';
 import type { Tile } from '../core/tileset';
 import { defineExtension } from '../extension-api/editor-extension';
 import { createAtlasTemplate, openDraft, type AtlasDraft } from '../format-stb/atlas-draft';
-import { mapStrokePixels, paintPixels, tileArtwork } from './artwork';
+import { fillPixels, mapStrokePixels, tileArtwork, type PixelPoint } from './artwork';
 import { createDocumentStore, documentReducer, initialDocument, isDirty, type DocumentSession } from './document-state';
 
 const clear = [31, 47, 59, 0];
@@ -31,16 +31,22 @@ const transparentTile = {
   ...first,
   pixels: { ...first.pixels, pixels: Uint8Array.from(Array.from({ length: 8 }, () => clear).flat()) },
 };
-const pencil = { type: 'pencil', tile: transparentTile, point, colour } as const;
-const drag = { type: 'drag', point: { x: 3, y: 0 } } as const;
+const pencil = (tile: Tile, rgba = colour) => ({
+  type: 'stroke-start', paint: true, operation: { apply: () => rgba }, targets: new Map([[tile, [point]]]),
+} as const);
+const drag = (tile: Tile, across?: Tile) => {
+  const targets = new Map<Tile, readonly PixelPoint[]>([[tile, [{ x: 1, y: 0 }, { x: 2, y: 0 }, { x: 3, y: 0 }]]]);
+  if (across) targets.set(across, [point]);
+  return { type: 'stroke-drag', targets } as const;
+};
 
 describe('artwork commands', () => {
-  test('interpolates samples into one reversible stroke without modifying the source', () => {
+  test('paints multiple source tiles in one reversible stroke without modifying the source', () => {
     const original = stateFor(transparentTile);
-    const live = documentReducer(documentReducer(original, pencil), drag);
+    const live = documentReducer(documentReducer(original, pencil(transparentTile)), drag(transparentTile, second));
     expect(live.session && Array.from(tileArtwork(live.session.current.artwork, transparentTile).pixels))
       .toEqual([paint, paint, paint, paint, clear, clear, clear, clear].flat());
-    expect(live.session && tileArtwork(live.session.current.artwork, second)).toBe(second.pixels);
+    expect(live.session && Array.from(tileArtwork(live.session.current.artwork, second).pixels.slice(0, 4))).toEqual(paint);
     expect(Array.from(transparentTile.pixels.pixels)).toEqual(Array.from({ length: 8 }, () => clear).flat());
 
     const undone = documentReducer(documentReducer(live, { type: 'finish' }), { type: 'undo' });
@@ -55,7 +61,7 @@ describe('artwork commands', () => {
       clear, otherClear, clear, clear,
       clear, clear, clear, clear,
     ].flat()) };
-    const edited = paintPixels(image, point, colour, { x: 0, y: 0, width: 4, height: 2 }, null, true);
+    const edited = fillPixels(image, point, colour, { x: 0, y: 0, width: 4, height: 2 });
     expect(Array.from(edited.pixels)).toEqual([
       paint, paint, otherClear, clear,
       paint, otherClear, clear, clear,
@@ -67,11 +73,11 @@ describe('artwork commands', () => {
     const original = stateFor(transparentTile);
     const apply = vi.fn((rgba: number) => rgba === 0x1f2f3b00 ? rgba + 0x01010100 : colour);
     const started = documentReducer(original, {
-      type: 'transform-start', operation: { apply }, targets: new Map([[transparentTile, [point]]]),
+      type: 'stroke-start', operation: { apply }, targets: new Map([[transparentTile, [point]]]),
     });
     const checkpoint = documentReducer(started, { type: 'checkpoint' });
     const dragged = documentReducer(checkpoint, {
-      type: 'transform-drag',
+      type: 'stroke-drag',
       targets: new Map([[{ ...transparentTile }, [point, { x: 1, y: 0 }]], [second, [point]]]),
     });
     expect(apply).toHaveBeenCalledTimes(3);
@@ -81,6 +87,23 @@ describe('artwork commands', () => {
     const undone = documentReducer(documentReducer(dragged, { type: 'finish' }), { type: 'undo' });
     expect(undone.session?.current).toBe(original.session?.current);
     expect(undone.undo).toHaveLength(0);
+  });
+
+  test('repeats only the current sample and preserves drag deduplication', () => {
+    const original = stateFor(transparentTile);
+    const targets = new Map([[transparentTile, [point]]]);
+    const apply = (rgba: number) => rgba + 0x01010100;
+    const started = documentReducer(original, {
+      type: 'stroke-start', operation: { apply, connectedRegion: () => true }, targets,
+    });
+    const repeated = documentReducer(started, { type: 'stroke-repeat', targets });
+    const dragged = documentReducer(repeated, { type: 'stroke-drag', targets });
+    expect(dragged).toBe(repeated);
+    expect(repeated.session && Array.from(tileArtwork(repeated.session.current.artwork, transparentTile).pixels.slice(0, 12)))
+      .toEqual([[33, 49, 61, 0], [32, 48, 60, 0], [32, 48, 60, 0]].flat());
+    const finished = documentReducer(repeated, { type: 'finish' });
+    expect(documentReducer(finished, { type: 'stroke-repeat', targets })).toBe(finished);
+    expect(documentReducer(finished, { type: 'undo' }).session?.current).toBe(original.session?.current);
   });
 
   test('transforms mixed connected samples even when the starting sample stays unchanged', () => {
@@ -106,7 +129,7 @@ describe('artwork commands', () => {
       ]) },
     };
     const original = stateFor(tile);
-    const painted = documentReducer(documentReducer(documentReducer(original, { ...pencil, tile }), drag), { type: 'finish' });
+    const painted = documentReducer(documentReducer(documentReducer(original, pencil(tile)), drag(tile)), { type: 'finish' });
     const selection = documentReducer(painted, { type: 'select', selection: { tileId: tile.id, rect: { x: 1, y: 0, width: 2, height: 1 } } });
     const changed = documentReducer(selection, { type: 'transform-selection', transform: (rgba) => rgba === colour ? 0xabcdef00 : rgba });
     expect(changed.session && Array.from(tileArtwork(changed.session.current.artwork, tile).pixels.slice(0, 16)))
@@ -130,11 +153,11 @@ describe('artwork commands', () => {
 
   test('checkpoints a live stroke, then continues painting back to the same save point on undo', () => {
     const original = stateFor(transparentTile);
-    const started = documentReducer(original, pencil);
+    const started = documentReducer(original, pencil(transparentTile));
     const checkpoint = documentReducer(started, { type: 'checkpoint' });
     if (!checkpoint.session) throw new Error('The fixture must be open.');
     const { current } = checkpoint.session;
-    const dragged = documentReducer(checkpoint, drag);
+    const dragged = documentReducer(checkpoint, drag(transparentTile));
     const saved = documentReducer(dragged, { type: 'saved', id: checkpoint.session.id, revision: current.revision });
     expect(saved.session && isDirty(saved.session)).toBe(true);
     const undone = documentReducer(saved, { type: 'undo' });
@@ -178,7 +201,7 @@ describe('document history', () => {
     const versions = [
       store.dispatch({ type: 'open', session: opened }).session?.current,
       store.dispatch({ type: 'extension-state', extensionId: 'note', state: marked }).session?.current,
-      store.dispatch({ type: 'pencil', tile: first, point, colour: 0xaabbcc00 }).session?.current,
+      store.dispatch(pencil(first, 0xaabbcc00)).session?.current,
       store.dispatch({ type: 'update-tile', tile: { ...first, labels: second.labels } }).session?.current,
     ];
     expect(store.dispatch({ type: 'undo' }).session?.current).toBe(versions[2]);

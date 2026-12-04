@@ -26,20 +26,7 @@
   background: var(--hover, #f2efe8);
 }
 
-.atlas-layout-popover {
-  position: absolute;
-  inset: calc(100% + 6px) 0 auto auto;
-  z-index: 12;
-  width: min(26rem, calc(100vw - 36px));
-  max-height: min(28rem, 65vh);
-  overflow: auto;
-  box-sizing: border-box;
-  padding: 12px;
-  background: var(--surface, white);
-  border: 1px solid var(--line, #ddd);
-  border-radius: 9px;
-  box-shadow: var(--shadow, 0 8px 24px #0002);
-}
+.atlas-layout-panel:popover-open { display: grid; gap: 8px; width: 26rem; }
 
 .atlas-layout-repair p,
 .atlas-layout-repair h3,
@@ -47,13 +34,6 @@
 .tile-inspector p,
 .tile-assignment-details p {
   margin: 0;
-}
-
-.atlas-layout-guide-setting {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-block: 10px;
 }
 
 .atlas-layout-issue-list {

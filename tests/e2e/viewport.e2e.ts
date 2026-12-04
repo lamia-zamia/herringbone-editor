@@ -20,6 +20,69 @@ const samples = (canvas: Locator) => canvas.evaluate((element: HTMLCanvasElement
   return Array.from(context.getImageData(0, 0, element.width, element.height).data);
 });
 
+for (const { workspace, name, first, last, row } of [
+  { workspace: 'Atlas', name: 'Tileset atlas artwork', first: 2, last: 8, row: 4 },
+  { workspace: 'Map', name: 'Generated map artwork', first: 0, last: 7, row: 4 },
+  { workspace: 'Seams', name: 'Seam context artwork', first: 1, last: 6, row: 4 },
+]) {
+  test(`paints and erases across source tiles in one ${workspace} stroke`, async ({ page }) => {
+    await page.goto('./');
+    await page.locator('input[type=file]').setInputFiles(cornerFull);
+    await page.getByRole('navigation', { name: 'Workspace', exact: true }).getByRole('button', { name: workspace, exact: true }).click();
+    const canvas = page.getByRole('img', { name });
+    await expect(canvas).toBeVisible();
+    await page.getByRole('button', { name: 'Fit', exact: true }).click();
+    const { art, source } = await geometry(canvas);
+    const move = (column: number) => page.mouse.move(
+      art.left + (column + 0.5) * art.width / source.width,
+      art.top + (row + 0.5) * art.height / source.height,
+    );
+    const readout = page.locator('.pixel-readout');
+    const tileIds: (string | undefined)[] = [];
+    for (let column = first; column <= last; column++) {
+      await move(column);
+      await expect(readout).toHaveText(new RegExp(`^x ${column}, y ${row} · RGBA`));
+      tileIds.push((await readout.textContent())?.match(/ · ([HV]\d+)$/)?.[1]);
+    }
+    expect(tileIds[0]).toBeDefined();
+    expect(tileIds.at(-1)).toBeDefined();
+    expect(new Set(tileIds.filter(Boolean)).size).toBeGreaterThan(1);
+    const before = await samples(canvas);
+    const paintedSample = [0, 0, 0, 255];
+    const checkStroke = (after: number[], expected: number[], previous: number[]) => {
+      for (let column = first; column <= last; column++) {
+        const offset = (row * source.width + column) * 4;
+        expect(after.slice(offset, offset + 4)).toEqual(tileIds[column - first] ? expected : previous.slice(offset, offset + 4));
+      }
+    };
+
+    await page.keyboard.press('b');
+    await move(first);
+    await page.mouse.down();
+    await move(last);
+    await page.mouse.up();
+    const painted = await samples(canvas);
+    expect(painted).not.toEqual(before);
+    checkStroke(painted, paintedSample, before);
+    await page.keyboard.press('Control+z');
+    await expect.poll(() => samples(canvas)).toEqual(before);
+    await page.keyboard.press('Control+y');
+    await expect.poll(() => samples(canvas)).toEqual(painted);
+
+    await page.keyboard.press('e');
+    await move(last);
+    await page.mouse.down();
+    await move(first);
+    await page.mouse.up();
+    const erased = await samples(canvas);
+    checkStroke(erased, [0, 0, 0, 0], painted);
+    await page.keyboard.press('Control+z');
+    await expect.poll(() => samples(canvas)).toEqual(painted);
+    await page.keyboard.press('Control+y');
+    await expect.poll(() => samples(canvas)).toEqual(erased);
+  });
+}
+
 test('fits the whole seam neighbourhood and pans and zooms without changing its artwork', async ({ page }) => {
   await page.setViewportSize({ width: 960, height: 690 });
   await page.goto('./');

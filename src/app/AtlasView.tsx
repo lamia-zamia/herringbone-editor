@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { DiagnosticLocation } from '../core/diagnostic';
 import type { Tileset } from '../core/tileset';
@@ -13,7 +13,8 @@ import { AtlasIssueList, AtlasSlotDetails } from './AtlasIssues';
 import { tileOutlines, tileRole } from './tile-outlines';
 import { TilesetConfigForm } from './TilesetConfigForm';
 import type { ArtworkEditor } from './useArtworkEditor';
-import { usePopoverDismissal } from './usePopoverDismissal';
+import { Button, Checkbox } from './controls';
+import { Popover } from './Popover';
 import { isSettingsRecord, readCamera, writeCamera, type WorkingSession } from './working-session';
 import { ZoomableCanvas } from './ZoomableCanvas';
 import './atlas-layout.css';
@@ -45,15 +46,11 @@ export function AtlasView({
   const [initialCamera] = useState(() => readCamera(workingSession.read(), 'atlasCamera'));
   const [showLayout, setShowLayout] = useState(() => workingSession.read().atlasLayoutOverlay === true);
   const [layoutFocus, setLayoutFocus] = useState<{ point: PixelPoint; focusLocation: DiagnosticLocation | null }>();
-  const [panel, setPanel] = useState<'issues' | 'settings' | null>(null);
   const [inspection, setInspection] = useState<LayoutInspection | null>(() => {
     const saved = workingSession.read().atlasInspection;
     return isSettingsRecord(saved) && (saved.kind === 'slot' || saved.kind === 'tile') && typeof saved.id === 'string'
       ? { kind: saved.kind, id: saved.id } : null;
   });
-  const tools = useRef<HTMLDivElement>(null);
-  const issuesButton = useRef<HTMLButtonElement>(null);
-  const settingsButton = useRef<HTMLButtonElement>(null);
   const { config, base } = draft;
   const atlas = base.sourceAtlas;
   const { slots, claims, destinations, missing, conflicts, tileErrors, diagnostics, canRebuild } = analysis;
@@ -97,11 +94,6 @@ export function AtlasView({
     return marks;
   }, [atlas, tileset, selectedTileId, highlightedTileIds, showOutlines, showLayout, slots, missing, conflicts, inspectedSlot, selectedTarget, diagnosticPoint]);
 
-  usePopoverDismissal(tools, panel !== null, (restoreFocus) => {
-    if (restoreFocus) (panel === 'issues' ? issuesButton : settingsButton).current?.focus();
-    setPanel(null);
-  });
-
   const changeLayoutVisibility = (visible: boolean) => {
     setShowLayout(visible);
     workingSession.write({ atlasLayoutOverlay: visible });
@@ -140,59 +132,40 @@ export function AtlasView({
     changeInspection(null);
   };
 
-  const closeIssues = () => {
-    setPanel(null);
-    issuesButton.current?.focus();
-  };
-
   const controls = (
-    <div className="atlas-layout-controls" ref={tools}>
-      {issueCount > 0 && (
-        <button type="button" className="atlas-layout-issue-button" ref={issuesButton} aria-expanded={panel === 'issues'}
-          onClick={() => setPanel((current) => current === 'issues' ? null : 'issues')}>
-          {issueCount} {issueCount === 1 ? 'layout issue' : 'layout issues'}
-        </button>
-      )}
-      <button type="button" ref={settingsButton} aria-expanded={panel === 'settings'}
-        onClick={() => setPanel((current) => current === 'settings' ? null : 'settings')}>Layout settings</button>
-      {panel === 'issues' && issueCount > 0 && (
-        <div className="atlas-layout-popover">
-          <AtlasIssueList analysis={analysis} onInspectSlot={(slot) => {
-            changeLayoutVisibility(true);
-            setLayoutFocus({ point: { x: slot.bounds.x, y: slot.bounds.y }, focusLocation });
-            inspectSlot(slot);
-            closeIssues();
-          }} onInspectTile={(id) => {
-            const tile = tileset.tiles.find((candidate) => candidate.id === id);
-            if (tile) setLayoutFocus({ point: { x: tile.atlasBounds.x, y: tile.atlasBounds.y }, focusLocation });
-            onOpenDetails();
-            onSelectTile(id);
-            changeInspection({ kind: 'tile', id });
-            closeIssues();
-          }} />
-        </div>
-      )}
-      {panel === 'settings' && (
-        <div className="atlas-layout-popover">
-          <label className="atlas-layout-guide-setting">
-            <input type="checkbox" checked={showLayout} onChange={(event) => changeLayoutVisibility(event.target.checked)} /> Target slots
-          </label>
+    <div className="atlas-layout-controls">
+      {issueCount > 0 && <Popover className="atlas-layout-panel" triggerProps={{ className: 'atlas-layout-issue-button' }}
+        trigger={issueCount + (issueCount === 1 ? ' layout issue' : ' layout issues')}>
+        {(close) => <AtlasIssueList analysis={analysis} onInspectSlot={(slot) => {
+          changeLayoutVisibility(true);
+          setLayoutFocus({ point: { x: slot.bounds.x, y: slot.bounds.y }, focusLocation });
+          inspectSlot(slot);
+          close();
+        }} onInspectTile={(id) => {
+          const tile = tileset.tiles.find((candidate) => candidate.id === id);
+          if (tile) setLayoutFocus({ point: { x: tile.atlasBounds.x, y: tile.atlasBounds.y }, focusLocation });
+          onOpenDetails();
+          onSelectTile(id);
+          changeInspection({ kind: 'tile', id });
+          close();
+        }} />}
+      </Popover>}
+      <Popover trigger="Layout settings" className="atlas-layout-panel">
+        {(close) => <>
+          <Checkbox label="Target slots" checked={showLayout} onChange={(event) => changeLayoutVisibility(event.target.checked)} />
           <TilesetConfigForm key={JSON.stringify(config)} config={config} onSubmit={(next) => {
             changeInspection(null);
             editor.dispatch({ type: 'config', config: next });
-            setPanel(null);
-            settingsButton.current?.focus();
+            close();
           }} />
-          <label className="atlas-layout-guide-setting">
-            <input type="checkbox" checked={draft.guides} onChange={(event) => editor.dispatch({ type: 'guides', guides: event.target.checked })} /> Include guides when rebuilding
-          </label>
-          <button type="button" disabled={!canRebuild} onClick={() => {
-            setPanel(null);
+          <Checkbox label="Include guides when rebuilding" checked={draft.guides}
+            onChange={(event) => editor.dispatch({ type: 'guides', guides: event.target.checked })} />
+          <Button disabled={!canRebuild} onClick={() => {
             rebuild();
-            settingsButton.current?.focus();
-          }}>{missing.length > 0 ? 'Fill empty slots and rebuild atlas' : 'Rebuild atlas'}</button>
-        </div>
-      )}
+            close();
+          }}>{missing.length > 0 ? 'Fill empty slots and rebuild atlas' : 'Rebuild atlas'}</Button>
+        </>}
+      </Popover>
     </div>
   );
 

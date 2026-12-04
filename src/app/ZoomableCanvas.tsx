@@ -1,3 +1,4 @@
+import { Button, Disclosure } from './controls';
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import type { ArtworkPreviewDisplay, PixelInspectionField } from '../extension-api/editor-extension';
 import { isRgbaImage, rectContains, type Rect } from '../core/rgba-image';
@@ -317,13 +318,14 @@ export function ZoomableCanvas({
             sourceHighlight={preview && hover && placement ? point ?? undefined : undefined}
             editor={editor} readOnly={readOnly} zoom={zoom} paths={paths} label={label} findPlacement={findPlacement}
             onInspect={onInspect} onPickPixel={preview || editor?.extensionHost.hasPixelInspector ? setPicked : undefined} />
+          {preview?.annotations && <div className="artwork-annotations" aria-hidden="true">{preview.annotations}</div>}
         </div>}
         {hasControls && <div className="canvas-options">
           {controls}
           {preview?.canvasControls}
-          {tileOutlineControl && <button type="button" className="viewport-icon-button" aria-label="Tile outlines"
+          {tileOutlineControl && <Button className="viewport-icon-button" aria-label="Tile outlines"
             title="Tile outlines" aria-pressed={tileOutlineControl.visible}
-            onClick={() => tileOutlineControl.onChange(!tileOutlineControl.visible)}><Icon name="square-dashed" /></button>}
+            onClick={() => tileOutlineControl.onChange(!tileOutlineControl.visible)}><Icon name="square-dashed" /></Button>}
         </div>}
         <div className="canvas-preview-status" role="status">
           {preview?.status && <div>{preview.status}</div>}
@@ -335,17 +337,16 @@ export function ZoomableCanvas({
         {inspection[0] && <span className="pixel-inspection-summary" title={inspection.map(({ label, value }) => `${label} · ${value}`).join('\n')}>
           {inspection[0].value}
         </span>}
-        {picked && inspection.length > 0 && <details className="pixel-inspection">
-          <summary>Pixel details</summary>
+        {picked && inspection.length > 0 && <Disclosure className="pixel-inspection" label="Pixel details">
           <dl aria-label="Pixel details">
             {inspection.map(({ label, value }, index) => <div key={index}><dt>{label}</dt><dd>{value}</dd></div>)}
           </dl>
-        </details>}
+        </Disclosure>}
         {surface && <div className="canvas-zoom" aria-label="Canvas zoom">
-          <button type="button" aria-label="Zoom out" onClick={() => zoomBy(-1)} disabled={zoom <= minZoom}>−</button>
+          <Button aria-label="Zoom out" onClick={() => zoomBy(-1)} disabled={zoom <= minZoom}>−</Button>
           <output aria-label="Zoom level">{Number(percent.toFixed(percent < 1 ? 2 : 1))}%</output>
-          <button type="button" aria-label="Zoom in" onClick={() => zoomBy(1)} disabled={zoom >= maxZoom}>+</button>
-          <button type="button" onClick={() => setCamera(null)} title="Fit to view (0)">Fit</button>
+          <Button aria-label="Zoom in" onClick={() => zoomBy(1)} disabled={zoom >= maxZoom}>+</Button>
+          <Button onClick={() => setCamera(null)} title="Fit to view (0)">Fit</Button>
         </div>}
       </div>
     </div>

@@ -1,3 +1,4 @@
+import { Button, Checkbox, NumericField } from './controls';
 import { useState, type FormEvent } from 'react';
 import {
   CONNECTOR_FAMILY_COUNTS, isTilesetConfig, MAX_LABEL_COUNT, MAX_SHORT_SIDE, MAX_VARIANTS,
@@ -39,7 +40,7 @@ export function TilesetConfigForm({ config, onSubmit, onCancel }: TilesetConfigF
               <option value="edge">Edge</option>
             </select>
           </label>
-          <label>Short side (px) <input type="number" name="shortSide" required min={1} max={MAX_SHORT_SIDE} defaultValue={initial.shortSide} /></label>
+          <NumericField label="Short side (px)" name="shortSide" required min={1} max={MAX_SHORT_SIDE} defaultValue={initial.shortSide} />
         </div>
       )}
       <fieldset>
@@ -47,19 +48,19 @@ export function TilesetConfigForm({ config, onSubmit, onCancel }: TilesetConfigF
         <div className="config-fields">
           {Array.from({ length: familyCount }, (_, family) => (
             <label key={family}>Family {family}
-              <input type="number" name={'family-' + family} required min={1} max={MAX_LABEL_COUNT} defaultValue={initial.labelCounts[family] ?? 1} />
+              <NumericField name={'family-' + family} required min={1} max={MAX_LABEL_COUNT} defaultValue={initial.labelCounts[family] ?? 1} />
             </label>
           ))}
         </div>
       </fieldset>
       <div className="config-fields">
-        <label>Variations X <input type="number" name="variantsX" required min={1} max={MAX_VARIANTS} defaultValue={initial.variantsX} /></label>
-        <label>Variations Y <input type="number" name="variantsY" required min={1} max={MAX_VARIANTS} defaultValue={initial.variantsY} /></label>
+        <NumericField label="Variations X" name="variantsX" required min={1} max={MAX_VARIANTS} defaultValue={initial.variantsX} />
+        <NumericField label="Variations Y" name="variantsY" required min={1} max={MAX_VARIANTS} defaultValue={initial.variantsY} />
       </div>
-      {!config && <label><input type="checkbox" name="guides" defaultChecked /> Include gutter guides</label>}
+      {!config && <Checkbox label="Include gutter guides" name="guides" defaultChecked />}
       <div className="config-fields">
-        <button type="submit">{config ? 'Update target layout' : 'Create blank template'}</button>
-        {onCancel && <button type="button" onClick={onCancel}>Cancel</button>}
+        <Button type="submit">{config ? 'Update target layout' : 'Create blank template'}</Button>
+        {onCancel && <Button onClick={onCancel}>Cancel</Button>}
       </div>
     </form>
   );

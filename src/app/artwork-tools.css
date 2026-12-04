@@ -29,33 +29,11 @@
 }
 
 .artwork-toolbar .artwork-tool-button[aria-pressed='true'],
-.artwork-toolbar .artwork-tool-button[data-active='true'],
+.artwork-toolbar .artwork-tool-active,
 .artwork-toolbar .artwork-extension-tool[aria-pressed='true'] {
   border-color: transparent;
   background: var(--active);
   color: var(--active-ink);
-}
-
-.artwork-toolbar [data-tool-tooltip] {
-  position: relative;
-}
-
-.artwork-toolbar [data-tool-tooltip]:is(:hover, :focus-visible):not([aria-expanded='true'])::after {
-  position: absolute;
-  z-index: 2;
-  inset-inline-start: calc(100% + 9px);
-  top: 50%;
-  transform: translateY(-50%);
-  padding: 4px 7px;
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  background: var(--surface);
-  color: var(--ink);
-  font-size: .75rem;
-  font-weight: 400;
-  white-space: nowrap;
-  pointer-events: none;
-  content: attr(data-tool-tooltip);
 }
 
 .artwork-colours {
@@ -74,6 +52,7 @@
   position: relative;
   box-sizing: border-box;
   display: block;
+  min-height: 0;
   height: 20px;
   width: 20px;
   padding: 0;
@@ -89,7 +68,7 @@
   outline-offset: 1px;
 }
 
-.artwork-toolbar .artwork-swatches .artwork-swatch {
+.artwork-swatches .artwork-swatch-anchor {
   position: absolute;
 }
 
@@ -103,26 +82,14 @@
   inset-inline-end: 1px;
 }
 
-.artwork-popover {
-  position: absolute;
-  z-index: 3;
-  top: 0;
-  inset-inline-start: calc(100% + 8px);
-  box-sizing: border-box;
+.artwork-popover:popover-open {
   display: grid;
-  width: min(240px, calc(100vw - 72px));
-  max-height: calc(100dvh - 7rem);
-  overflow: auto;
+  width: 240px;
   gap: 9px;
-  padding: 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
-  box-shadow: 0 8px 22px var(--shadow);
   font-size: .8125rem;
 }
 
-.artwork-popover[data-custom-picker='true'] { width: min(23rem, calc(100vw - 72px)); }
+.artwork-popover.artwork-custom-picker { width: 23rem; }
 
 .artwork-popover header,
 .colour-picker-rgb,
@@ -137,6 +104,7 @@
 .artwork-popover .artwork-popover-close {
   width: 25px;
   height: 25px;
+  min-height: 25px;
 }
 
 .colour-picker-rgb input {

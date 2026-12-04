@@ -1,3 +1,4 @@
+import { Button } from './controls';
 import type { Diagnostic, DiagnosticLocation } from '../core/diagnostic';
 
 export function DiagnosticList({ diagnostics, onLocation }: {
@@ -10,7 +11,7 @@ export function DiagnosticList({ diagnostics, onLocation }: {
         <li key={index} className={severity}>
           <strong>{severity}</strong> {message} <code>{code}</code>
           {location && onLocation && (
-            <button type="button" onClick={() => onLocation(location)}>Go to {location.tileId} ({location.x}, {location.y})</button>
+            <Button onClick={() => onLocation(location)}>Go to {location.tileId} ({location.x}, {location.y})</Button>
           )}
         </li>
       ))}

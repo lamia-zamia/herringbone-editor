@@ -1,3 +1,4 @@
+import { Button } from './controls';
 import { useMemo, useState } from 'react';
 import type { Orientation, Tileset } from '../core/tileset';
 import type { Artwork } from './artwork';
@@ -27,9 +28,9 @@ export function TileBrowser({ tileset, artwork, selectedTileId, highlightedTileI
       </h2>
       <div className="tile-filters" aria-label="Tile orientation">
         {(['all', 'H', 'V'] as const).map((orientation) => (
-          <button key={orientation} type="button" aria-pressed={filter === orientation}
+          <Button key={orientation} type="button" aria-pressed={filter === orientation}
             aria-label={orientation === 'all' ? 'All tiles' : SECTION_TITLES[orientation] + ' tiles'}
-            onClick={() => setFilter(orientation)}>{orientation === 'all' ? 'All' : orientation}</button>
+            onClick={() => setFilter(orientation)}>{orientation === 'all' ? 'All' : orientation}</Button>
         ))}
       </div>
       {(['H', 'V'] as const).map((orientation) => {

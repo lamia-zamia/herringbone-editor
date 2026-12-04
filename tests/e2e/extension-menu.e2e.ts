@@ -208,8 +208,10 @@ test('uses extension paint, inspection and display overlays on exact RGBA artwor
   await expect(highlight).toHaveCount(0);
   const extensions = page.getByRole('button', { name: 'Tools and overlays', exact: true });
   await extensions.click();
-  await page.getByRole('checkbox', { name: 'Test highlight' }).check();
-  await extensions.click();
+  const highlightControl = page.getByRole('checkbox', { name: 'Test highlight' });
+  await highlightControl.check();
+  await page.locator('.editor-brand').click();
+  await expect(highlightControl).toBeHidden();
   await expect(highlight).toHaveAttribute('d', 'M2,4h1v1h-1Z');
 
   await atlas.hover({ position: await pixelPosition(3) });

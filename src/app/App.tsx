@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { compatibleSlots } from '../core/connectors';
 import type { DiagnosticLocation } from '../core/diagnostic';
 import { rectContains } from '../core/rgba-image';
@@ -15,7 +15,7 @@ import { AtlasView } from './AtlasView';
 import { DiagnosticList } from './DiagnosticList';
 import { isDirty } from './document-state';
 import { ArtworkEditMenuItems, EditorChrome } from './EditorChrome';
-import type { RunMenuAction } from './EditorToolbar';
+import { Button, Disclosure, DockPanel } from './controls';
 import { useEditorAppearance } from './useEditorAppearance';
 import { readEditorPreferences, WORKSPACES, WORKSPACE_DETAILS, writeEditorPreferences, type Dock, type WorkspaceView } from './editor-preferences';
 import { Icon } from './Icon';
@@ -51,14 +51,15 @@ interface WorkspaceProps {
 }
 
 export interface ArtworkWorkspaceControls {
-  readonly editMenu: (run: RunMenuAction) => ReactNode;
+  readonly editMenu: () => ReactNode;
   readonly docks: ReactNode;
 }
 
 export interface ArtworkWorkspaceHost {
   readonly workspace: WorkspaceView;
   readonly onWorkspace: (workspace: WorkspaceView) => void;
-  readonly renderToolbar: (controls: ArtworkWorkspaceControls) => ReactNode;
+  readonly renderToolbar?: (controls: ArtworkWorkspaceControls) => ReactNode;
+  readonly onToolbarControls?: (controls: ArtworkWorkspaceControls | undefined) => void;
 }
 
 export function App(props: WorkspaceProps & { menus: readonly EditorMenu[] }) {
@@ -81,7 +82,8 @@ export function EditorWorkspace({ extensions, extensionRevision, active = true, 
   const documentHost = 'documentHost' in shell ? shell.documentHost : undefined;
   const workspaceView = 'host' in shell ? shell.host.workspace : shell.workspaceView;
   const onWorkspace = 'host' in shell ? shell.host.onWorkspace : shell.onWorkspace;
-  const renderToolbar = 'host' in shell ? shell.host.renderToolbar : undefined;
+  const host = 'host' in shell ? shell.host : undefined;
+  const { renderToolbar, onToolbarControls } = host ?? {};
   const extensionWorkspaces = extensions.filter(({ workspaceLabel, artworkPreview }) => workspaceLabel && artworkPreview);
   const workspaces = [
     ...WORKSPACES.map((key) => ({ key, label: WORKSPACE_DETAILS[key].label })),
@@ -197,13 +199,10 @@ export function EditorWorkspace({ extensions, extensionRevision, active = true, 
     setDiagnosticFocus({ ...location, documentId: session.id });
   };
 
-  const toggleDock = (dock: Dock) => setPreferences((previous) => ({
-    ...previous,
-    docks: {
-      ...previous.docks,
-      [workspaceView]: { ...docks, [dock]: !docks[dock] },
-    },
-  }));
+  const toggleDock = (dock: Dock) => setPreferences((previous) => {
+    const current = previous.docks[workspaceView] ?? hiddenDocks;
+    return { ...previous, docks: { ...previous.docks, [workspaceView]: { ...current, [dock]: !current[dock] } } };
+  });
 
   const changeOutlines = (workspace: 'atlas' | 'map' | 'seams', value: boolean) => setPreferences((previous) => ({
     ...previous, outlines: { ...previous.outlines, [workspace]: value },
@@ -223,12 +222,26 @@ export function EditorWorkspace({ extensions, extensionRevision, active = true, 
     setCreating(true);
   };
 
+  const { left, right } = docks;
   const dockButtons = showWorkspace && active ? <>
-    <button type="button" className="dock-toggle" aria-label="Tile browser" aria-pressed={docks.left} aria-controls="tile-browser-dock"
-      title="Toggle tile browser" onClick={() => toggleDock('left')}><Icon name="panel-left" /></button>
-    <button type="button" className="dock-toggle" aria-label="Inspector" aria-pressed={docks.right} aria-controls="tile-inspector-dock"
-      title="Toggle inspector" onClick={() => toggleDock('right')}><Icon name="panel-right" /></button>
+    <Button className="dock-toggle" aria-label="Tile browser" aria-pressed={left} aria-controls="tile-browser-dock"
+      title="Toggle tile browser" onClick={() => toggleDock('left')}><Icon name="panel-left" /></Button>
+    <Button className="dock-toggle" aria-label="Inspector" aria-pressed={right} aria-controls="tile-inspector-dock"
+      title="Toggle inspector" onClick={() => toggleDock('right')}><Icon name="panel-right" /></Button>
   </> : null;
+
+  const { canUndo, canRedo, selection, swapColours } = editor;
+  const hasSelection = Boolean(selection);
+  const hasDocument = Boolean(session);
+  const toolbarControls: ArtworkWorkspaceControls = {
+    editMenu: () => <ArtworkEditMenuItems editor={{ canUndo, canRedo, dispatch, swapColours }}
+      hasSelection={hasSelection} hasDocument={hasDocument} />,
+    docks: dockButtons,
+  };
+  const publishToolbarControls = useEffectEvent(() => onToolbarControls?.(toolbarControls));
+  useLayoutEffect(() => { publishToolbarControls(); }, [onToolbarControls, active, workspaceView, left, right, showWorkspace,
+    canUndo, canRedo, dispatch, swapColours, hasSelection, hasDocument]);
+  useLayoutEffect(() => () => onToolbarControls?.(undefined), [onToolbarControls]);
 
   const viewportControls = WorkspaceControls && <div className="viewport-extension-controls" ref={setWorkspaceControls} />;
   const openSourceTile = (tileId: string) => {
@@ -240,10 +253,7 @@ export function EditorWorkspace({ extensions, extensionRevision, active = true, 
 
   const content = (
     <ArtworkPreviewContext.Provider value={previewContext}>
-    {renderToolbar?.({
-      editMenu: (run) => <ArtworkEditMenuItems editor={editor} hasDocument={Boolean(session)} run={run} />,
-      docks: dockButtons,
-    })}
+    {renderToolbar?.(toolbarControls)}
     <div className={documentHost ? 'hosted-artwork-workspace' : 'app'} hidden={!active}
       data-workspace={showWorkspace ? workspaceView : 'start'}
       onDragOver={documentHost ? undefined : (event) => event.preventDefault()} onDrop={documentHost ? undefined : dropFile}>
@@ -260,10 +270,10 @@ export function EditorWorkspace({ extensions, extensionRevision, active = true, 
           if (file) void files.load(file);
         }} />}
       <div className="editor-layout" data-left-dock={showWorkspace && docks.left} data-right-dock={showWorkspace && docks.right}>
-        <aside id="tile-browser-dock" className="browser" aria-label="Tile browser" hidden={!(showWorkspace && docks.left)}>
+        <DockPanel id="tile-browser-dock" className="browser" aria-label="Tile browser" hidden={!(showWorkspace && docks.left)}>
           {showWorkspace && tileset && <TileBrowser key={session?.id} tileset={tileset} artwork={artwork} selectedTileId={selectedTileId}
             highlightedTileIds={highlightedTileIds} onSelectTile={selectTile} />}
-        </aside>
+        </DockPanel>
         <main className="workspace">
           {creating ? (
             <div className="new-tileset">
@@ -334,7 +344,7 @@ export function EditorWorkspace({ extensions, extensionRevision, active = true, 
                   inspectorTarget={docks.right ? seamInspector : null} />
               ) : (
                 <p className="empty">
-                  Select a tile to inspect its seams. {!docks.left && <button type="button" onClick={() => toggleDock('left')}>Show tile browser</button>}
+                  Select a tile to inspect its seams. {!docks.left && <Button onClick={() => toggleDock('left')}>Show tile browser</Button>}
                 </p>
               )}
             </div>
@@ -344,20 +354,20 @@ export function EditorWorkspace({ extensions, extensionRevision, active = true, 
               <h2>Open a tileset</h2>
               <p className="muted">Drop a tileset PNG or a .wang.json project here.</p>
               <div className="start-actions">
-                <button type="button" className="primary-action" onClick={() => fileInput.current?.click()}>Open…</button>
-                <button type="button" onClick={startTemplate}>New tileset…</button>
+                <Button className="primary-action" onClick={() => fileInput.current?.click()}>Open…</Button>
+                <Button onClick={startTemplate}>New tileset…</Button>
               </div>
               {lastRecovery && (
                 <ul className="recovery-list" aria-label="Recovery snapshots">
                   {recoveries.map((entry) => (
                     <li key={entry.id}>
-                      <button type="button" className="restore-action" onClick={() => void files.load(entry)}>
+                      <Button className="restore-action" onClick={() => void files.load(entry)}>
                         {entry === lastRecovery ? 'Restore last session' : 'Restore ' + entry.fileName}
-                      </button>
+                      </Button>
                       {entry === lastRecovery && <span>{entry.fileName}</span>}
                       {entry.dirty && <span>Unsaved</span>}
-                      <button type="button" aria-label={'Discard recovery for ' + entry.fileName}
-                        onClick={() => files.discardSnapshot(entry)}>Discard</button>
+                      <Button aria-label={'Discard recovery for ' + entry.fileName}
+                        onClick={() => files.discardSnapshot(entry)}>Discard</Button>
                     </li>
                   ))}
                 </ul>
@@ -365,7 +375,7 @@ export function EditorWorkspace({ extensions, extensionRevision, active = true, 
             </section>
           )}
         </main>
-        <aside id="tile-inspector-dock" className="inspector" aria-label={workspaceView === 'seams' ? 'Neighbours' : 'Inspector'}
+        <DockPanel id="tile-inspector-dock" className="inspector" aria-label={workspaceView === 'seams' ? 'Neighbours' : 'Inspector'}
           hidden={!(showWorkspace && docks.right)}>
           {workspaceView === 'seams' ? <div ref={setSeamInspector} /> : <>
             <h2 className="dock-title">Inspector</h2>
@@ -380,13 +390,12 @@ export function EditorWorkspace({ extensions, extensionRevision, active = true, 
             </>}
             {workspaceView === 'atlas' && <div ref={setAtlasDetails} />}
             {workspaceView === 'atlas' && base && session && (
-              <details className="tileset-details">
-                <summary>Tileset details</summary>
+              <Disclosure className="tileset-details" label="Tileset details">
                 <AtlasSummary tileset={base} fileName={session.fileName} />
-              </details>
+              </Disclosure>
             )}
           </>}
-        </aside>
+        </DockPanel>
       </div>
       {(fileError || menuError || recoveryError || layoutIssues || extensionErrors || footerDiagnostics.length > 0) && (
         <footer className="status">
@@ -394,14 +403,13 @@ export function EditorWorkspace({ extensions, extensionRevision, active = true, 
           {menuError && <p role="alert">{menuError}</p>}
           {recoveryError && <p role="status">{recoveryError}</p>}
           {layoutIssues && (
-            <p>PNG export requires layout repairs. <button type="button" onClick={() => changeWorkspace('atlas')}>Review layout</button></p>
+            <p>PNG export requires layout repairs. <Button onClick={() => changeWorkspace('atlas')}>Review layout</Button></p>
           )}
           {extensionErrors && <p>Resolve extension errors before exporting a PNG.</p>}
           {footerDiagnostics.length > 0 && (
-            <details open={footerDiagnostics.some(({ severity }) => severity === 'error') || undefined}>
-              <summary>{diagnosticTitle}</summary>
+            <Disclosure open={footerDiagnostics.some(({ severity }) => severity === 'error') || undefined} label={diagnosticTitle}>
               <DiagnosticList diagnostics={footerDiagnostics} onLocation={showDiagnosticLocation} />
-            </details>
+            </Disclosure>
           )}
         </footer>
       )}

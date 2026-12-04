@@ -43,7 +43,7 @@
   touch-action: none;
 }
 
-.artwork-preview-layers { position: absolute; inset: 0; pointer-events: none; }
+.artwork-preview-layers, .artwork-annotations { position: absolute; inset: 0; pointer-events: none; }
 
 .artwork-surface canvas[data-preview-layer] {
   position: absolute;
@@ -129,14 +129,8 @@
   accent-color: var(--accent, #35734b);
 }
 
-.map-settings-menu { position: static; }
-.map-settings-menu .editor-menu {
-  inset: calc(100% + 6px) 0 auto auto;
-  width: min(22rem, calc(100vw - 28px));
-  box-sizing: border-box;
-  padding: 8px;
-}
-.map-settings-menu .map-controls { justify-content: flex-start; }
+.map-settings-panel { width: 22rem; }
+.map-settings-panel .map-controls { justify-content: flex-start; }
 
 .canvas-footer {
   display: flex;

@@ -51,7 +51,9 @@ export function useArtworkEditor(extensions: readonly EditorExtension[], extensi
     const handleKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || document.querySelector('dialog[open]') || event.target instanceof Element &&
         event.target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return;
-      if (event.key === 'Escape') dispatch({ type: 'select', selection: null });
+      if (event.key === 'Escape' && !document.querySelector('.ui-popup:popover-open')) {
+        dispatch({ type: 'select', selection: null });
+      }
       if (event.altKey) return;
       const key = event.key.toLowerCase();
       if (event.ctrlKey || event.metaKey) {

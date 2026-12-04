@@ -2,7 +2,7 @@ import type { Tile, TilesetConfig } from '../core/tileset';
 import { openDraft, rebuildAtlas, sameAtlasConfig, type AtlasDraft } from '../format-stb/atlas-draft';
 import type { RgbaImage } from '../core/rgba-image';
 import type { ExtensionInstance, PixelToolStroke } from '../extension-api/editor-extension';
-import { mapStrokePixels, paintPixels, tileArtwork, transformPixels, type Artwork, type PixelPoint, type TileSelection } from './artwork';
+import { fillPixels, mapStrokePixels, tileArtwork, transformPixels, type Artwork, type PixelPoint, type TileSelection } from './artwork';
 import type { ExtensionData, ExtensionState } from './extension-host';
 import type { MapSettings } from './map-settings';
 
@@ -30,23 +30,13 @@ interface HistoryEntry {
   readonly bytes: number;
 }
 
-interface PaintStroke {
-  readonly kind: 'paint';
-  readonly tile: Tile;
-  readonly colour: number;
-  readonly last: PixelPoint | null;
-  readonly before: DocumentVersion;
-}
-
-interface TransformStroke {
-  readonly kind: 'transform';
+interface Stroke {
   readonly operation: PixelToolStroke;
-  readonly visits: ReadonlyMap<string, Uint8Array>;
+  readonly visits?: ReadonlyMap<string, Uint8Array>;
   readonly selection: TileSelection | null;
   readonly before: DocumentVersion;
 }
 
-type Stroke = PaintStroke | TransformStroke;
 type StrokeTargets = ReadonlyMap<Tile, readonly PixelPoint[]>;
 
 interface DocumentState {
@@ -62,10 +52,9 @@ interface DocumentState {
 export type DocumentAction =
   | { readonly type: 'open'; readonly session: DocumentSession }
   | { readonly type: 'saved'; readonly id: string; readonly revision: number }
-  | { readonly type: 'pencil' | 'fill'; readonly tile: Tile; readonly point: PixelPoint; readonly colour: number }
-  | { readonly type: 'drag'; readonly point: PixelPoint | null }
-  | { readonly type: 'transform-start'; readonly targets: StrokeTargets; readonly operation: PixelToolStroke }
-  | { readonly type: 'transform-drag'; readonly targets: StrokeTargets }
+  | { readonly type: 'fill'; readonly tile: Tile; readonly point: PixelPoint; readonly colour: number }
+  | { readonly type: 'stroke-start'; readonly targets: StrokeTargets; readonly operation: PixelToolStroke; readonly paint?: boolean }
+  | { readonly type: 'stroke-drag' | 'stroke-repeat'; readonly targets: StrokeTargets }
   | { readonly type: 'select'; readonly selection: TileSelection | null }
   | { readonly type: 'transform-selection'; readonly transform: (rgba: number) => number }
   | { readonly type: 'update-tile'; readonly tile: Pick<Tile, 'id' | 'labels' | 'variantX' | 'variantY'> }
@@ -144,38 +133,24 @@ function record(state: DocumentState, before: DocumentVersion, after: DocumentVe
 function finish(state: DocumentState, budget: number, continueStroke = false): DocumentState {
   const { stroke, session } = state;
   if (!session || !stroke) return state;
-  if (continueStroke && stroke.kind === 'transform') return state;
+  // Relative transforms keep their visit set and one undo entry across save checkpoints.
+  if (continueStroke && stroke.visits) return state;
   const next = { ...state, stroke: continueStroke ? { ...stroke, before: session.current } : null };
   return stroke.before === session.current ? next : record(next, stroke.before, session.current, budget);
 }
 
-function editPixels(state: DocumentState, session: DocumentSession, stroke: PaintStroke, point: PixelPoint, fill: boolean): DocumentState {
-  const { tile, last, colour } = stroke;
+function applyStroke(state: DocumentState, session: DocumentSession, stroke: Stroke,
+  targets: StrokeTargets, repeat = false): DocumentState {
   const { current } = session;
-  const image = tileArtwork(current.artwork, tile);
-  const selection = state.selection?.tileId === tile.id ? state.selection.rect : null;
-  const edited = paintPixels(image, point, colour, selection, last, fill);
-  const nextStroke = { ...stroke, last: point };
-  if (edited === image) return { ...state, stroke: nextStroke };
-  return {
-    ...state,
-    session: { ...session, untouchedRecovery: false,
-      current: { ...current, artwork: new Map(current.artwork).set(tile.id, edited), revision: state.nextRevision } },
-    stroke: nextStroke,
-    nextRevision: state.nextRevision + 1,
-  };
-}
-
-function transformStroke(state: DocumentState, session: DocumentSession, stroke: TransformStroke,
-  targets: StrokeTargets): DocumentState {
-  const { current } = session;
+  const trackVisits = !repeat && stroke.visits !== undefined;
+  const operation = repeat ? { apply: stroke.operation.apply } : stroke.operation;
   let artwork: Map<string, RgbaImage> | undefined;
   let visits: Map<string, Uint8Array> | undefined;
   for (const [tile, points] of targets) {
     const image = tileArtwork(artwork ?? current.artwork, tile);
-    const previousVisits = (visits ?? stroke.visits).get(tile.id);
+    const previousVisits = trackVisits ? (visits ?? stroke.visits)?.get(tile.id) : undefined;
     const selection = stroke.selection?.tileId === tile.id ? stroke.selection.rect : null;
-    const result = mapStrokePixels(image, points, selection, stroke.operation, previousVisits);
+    const result = mapStrokePixels(image, points, selection, operation, previousVisits, trackVisits);
     if (result.visits && result.visits !== previousVisits) (visits ??= new Map(stroke.visits)).set(tile.id, result.visits);
     if (result.image !== image) (artwork ??= new Map(current.artwork)).set(tile.id, result.image);
   }
@@ -233,26 +208,21 @@ export function documentReducer(state: DocumentState, action: DocumentAction, bu
     case 'saved':
       return session.id !== action.id || session.savedRevision === action.revision ? state
         : { ...state, session: { ...session, savedRevision: action.revision, untouchedRecovery: false } };
-    case 'pencil':
     case 'fill': {
       const { tile, point, colour } = action;
-      const settled = finish(state, budget);
-      const edited = editPixels(settled, session, { kind: 'paint', tile, last: null, colour, before: current },
-        point, action.type === 'fill');
-      return action.type === 'fill' ? finish(edited, budget) : edited;
+      const image = tileArtwork(artwork, tile);
+      const selection = state.selection?.tileId === tile.id ? state.selection.rect : null;
+      const edited = fillPixels(image, point, colour, selection);
+      return edited === image ? finish(state, budget) :
+        changeDocument(state, session, { artwork: new Map(artwork).set(tile.id, edited) }, budget);
     }
-    case 'drag': {
-      const { stroke } = state;
-      const { point } = action;
-      if (stroke?.kind !== 'paint' || (stroke.last?.x === point?.x && stroke.last?.y === point?.y)) return state;
-      return point ? editPixels(state, session, stroke, point, false) : { ...state, stroke: { ...stroke, last: null } };
-    }
-    case 'transform-start':
-      return transformStroke(finish(state, budget), session, {
-        kind: 'transform', before: current, operation: action.operation, visits: new Map(), selection: state.selection,
+    case 'stroke-start':
+      return applyStroke(finish(state, budget), session, {
+        before: current, operation: action.operation, visits: action.paint ? undefined : new Map(), selection: state.selection,
       }, action.targets);
-    case 'transform-drag':
-      return state.stroke?.kind === 'transform' ? transformStroke(state, session, state.stroke, action.targets) : state;
+    case 'stroke-drag':
+    case 'stroke-repeat':
+      return state.stroke ? applyStroke(state, session, state.stroke, action.targets, action.type === 'stroke-repeat') : state;
     case 'finish':
     case 'checkpoint':
       return finish(state, budget, action.type === 'checkpoint');

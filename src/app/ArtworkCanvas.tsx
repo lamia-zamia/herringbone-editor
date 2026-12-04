@@ -1,6 +1,6 @@
-import { useLayoutEffect, useMemo, useRef, type PointerEvent } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, type PointerEvent } from 'react';
 import { blitImage, rectContains, type Rect, type RgbaImage } from '../core/rgba-image';
-import type { ArtworkPreviewLayer, OverlayMark } from '../extension-api/editor-extension';
+import type { ArtworkPreviewLayer, OverlayMark, PixelToolStroke } from '../extension-api/editor-extension';
 import { linePixels, pixelOffset, readColour, tileArtwork, type Artwork, type ArtworkPlacement, type ArtworkSurface, type PixelPoint } from './artwork';
 import { EMPTY_ARTWORK } from './document-state';
 import { context2d, displayImageData } from './paint-image';
@@ -32,13 +32,15 @@ interface ArtworkCanvasProps {
 }
 
 type Gesture = {
+  readonly canvas: HTMLCanvasElement;
   readonly pointerId: number;
   readonly button: 0 | 2;
 } & ({
-  readonly tool: 'transform';
-  last: PixelPoint | null;
+  readonly tool: 'stroke';
+  point: PixelPoint;
+  timer?: number;
 } | {
-  readonly tool: 'pencil' | 'eraser' | 'select';
+  readonly tool: 'select';
   readonly placement: ArtworkPlacement;
   readonly anchor: PixelPoint;
 });
@@ -173,13 +175,33 @@ export function ArtworkCanvas({ surface, viewSize, editor, layers, keepSource, b
   const artwork = editor?.artwork ?? EMPTY_ARTWORK;
   const dispatch = editor?.dispatch;
   const selection = editor?.selection;
+  const tool = editor?.tool;
+  const documentId = editor?.session?.id;
+  const strokeActive = editor?.strokeActive;
   const { width, height } = surface;
 
-  useLayoutEffect(() => () => {
+  const finishGesture = useCallback(() => {
     const active = gesture.current;
+    if (!active) return;
     gesture.current = null;
-    if (active && active.tool !== 'select') dispatch?.({ type: 'finish' });
-  }, [dispatch, surface]);
+    if (active.tool === 'stroke') {
+      window.clearInterval(active.timer);
+      dispatch?.({ type: 'finish' });
+    }
+    if (active.canvas.hasPointerCapture(active.pointerId)) active.canvas.releasePointerCapture(active.pointerId);
+  }, [dispatch]);
+
+  useLayoutEffect(() => {
+    window.addEventListener('blur', finishGesture);
+    return () => {
+      window.removeEventListener('blur', finishGesture);
+      finishGesture();
+    };
+  }, [finishGesture, documentId, readOnly, surface, tool]);
+
+  useLayoutEffect(() => {
+    if (!strokeActive && gesture.current?.tool === 'stroke') finishGesture();
+  }, [finishGesture, strokeActive]);
 
   const guidesOnly = Boolean(keepSource && !blendWithSource && layers !== undefined);
   useLayoutEffect(() => {
@@ -208,13 +230,17 @@ export function ArtworkCanvas({ surface, viewSize, editor, layers, keepSource, b
     brushFill = '#' + sample.toString(16).padStart(8, '0');
   }
 
+  const isOnCanvas = ({ x, y }: PixelPoint) => x >= 0 && x < width && y >= 0 && y < height;
+  const resolveTarget = (point: PixelPoint) => isOnCanvas(point) ? findPlacement(point) : undefined;
+
   const updateGesture = (active: Gesture, point: PixelPoint) => {
-    const visible = point.x >= 0 && point.x < width && point.y >= 0 && point.y < height;
-    if (active.tool === 'transform') {
-      if (visible && (active.last?.x !== point.x || active.last?.y !== point.y)) {
+    if (active.tool === 'stroke') {
+      const previous = active.point;
+      active.point = point;
+      if (previous.x !== point.x || previous.y !== point.y) {
         const targets = new Map<ArtworkPlacement['tile'], PixelPoint[]>();
-        for (const displayPoint of linePixels(active.last ?? point, point)) {
-          const placement = findPlacement(displayPoint);
+        for (const displayPoint of linePixels(previous, point)) {
+          const placement = resolveTarget(displayPoint);
           if (!placement) continue;
           const { tile, rect } = placement;
           const local = localPoint(displayPoint, rect);
@@ -222,18 +248,13 @@ export function ArtworkCanvas({ surface, viewSize, editor, layers, keepSource, b
           if (points) points.push(local);
           else targets.set(tile, [local]);
         }
-        dispatch?.({ type: 'transform-drag', targets });
+        if (targets.size) dispatch?.({ type: 'stroke-drag', targets });
       }
-      active.last = visible ? point : null;
       return;
     }
     const { placement: { tile, rect }, anchor } = active;
-    if (active.tool !== 'select') {
-      dispatch?.({ type: 'drag', point: visible && rectContains(rect, point.x, point.y) ? localPoint(point, rect) : null });
-    } else {
-      const visible = { x: Math.max(0, Math.min(width - 1, point.x)), y: Math.max(0, Math.min(height - 1, point.y)) };
-      dispatch?.({ type: 'select', selection: { tileId: tile.id, rect: selectionRect(anchor, localPoint(visible, rect), rect) } });
-    }
+    const visible = { x: Math.max(0, Math.min(width - 1, point.x)), y: Math.max(0, Math.min(height - 1, point.y)) };
+    dispatch?.({ type: 'select', selection: { tileId: tile.id, rect: selectionRect(anchor, localPoint(visible, rect), rect) } });
   };
 
   const start = (event: PointerEvent<HTMLCanvasElement>) => {
@@ -245,7 +266,7 @@ export function ArtworkCanvas({ surface, viewSize, editor, layers, keepSource, b
     if (secondary && !sampling && !pixelTool && tool !== 'pencil' && tool !== 'fill' && tool !== 'eraser') return;
     const position = pointerPosition(event.currentTarget, event);
     const point = sourcePixel(position);
-    const placement = findPlacement(point);
+    const placement = resolveTarget(point);
     if (!placement) {
       if (tool === 'select' && !sampling) dispatch({ type: 'select', selection: null });
       return;
@@ -260,14 +281,28 @@ export function ArtworkCanvas({ surface, viewSize, editor, layers, keepSource, b
       return;
     }
     const paintColour = tool === 'eraser' ? 0 : paintColours[secondary ? 'secondary' : 'foreground'];
+    const pointer = { canvas: event.currentTarget, pointerId: event.pointerId, button: event.button } as const;
+    const capture = (active: Gesture) => {
+      gesture.current = active;
+      pointer.canvas.setPointerCapture(pointer.pointerId);
+    };
+    const stroke = (operation: PixelToolStroke, paint?: boolean) => {
+      const active: Gesture = { ...pointer, tool: 'stroke', point };
+      capture(active);
+      dispatch({ type: 'stroke-start', operation, targets: new Map([[tile, [local]]]), paint });
+      const interval = operation.repeatInterval;
+      if (interval && Number.isFinite(interval) && interval > 0) {
+        active.timer = window.setInterval(() => {
+          const target = resolveTarget(active.point);
+          if (target) dispatch({ type: 'stroke-repeat', targets: new Map([[target.tile, [localPoint(active.point, target.rect)]]]) });
+        }, interval);
+      }
+    };
     if (typeof tool !== 'string') {
       if ('pixelTool' in tool) {
         const settings = settingsFor?.(tool.extension.id);
         if (!settings) return;
-        const operation = tool.pixelTool.begin(settings, secondary ? 'secondary' : 'primary');
-        dispatch({ type: 'transform-start', operation, targets: new Map([[tile, [local]]]) });
-        gesture.current = { pointerId: event.pointerId, button: event.button, tool: 'transform', last: point };
-        event.currentTarget.setPointerCapture(event.pointerId);
+        stroke(tool.pixelTool.begin(settings, secondary ? 'secondary' : 'primary'));
       } else {
         extensionHost.clickTool(tool, tile, local.x, local.y);
       }
@@ -277,15 +312,13 @@ export function ArtworkCanvas({ surface, viewSize, editor, layers, keepSource, b
     } else if (tool === 'fill') {
       rememberPaintColour(paintColour);
       dispatch({ type: 'fill', tile, point: local, colour: paintColour });
+    } else if (tool === 'select') {
+      const active: Gesture = { ...pointer, tool, placement, anchor: local };
+      capture(active);
+      updateGesture(active, point);
     } else {
-      if (tool !== 'select') {
-        if (tool === 'pencil') rememberPaintColour(paintColour);
-        dispatch({ type: 'pencil', tile, point: local, colour: paintColour });
-      }
-      const active: Gesture = { pointerId: event.pointerId, button: event.button, tool, placement, anchor: local };
-      gesture.current = active;
-      event.currentTarget.setPointerCapture(event.pointerId);
-      if (tool === 'select') updateGesture(active, point);
+      if (tool === 'pencil') rememberPaintColour(paintColour);
+      stroke({ apply: () => paintColour }, true);
     }
   };
 
@@ -293,8 +326,7 @@ export function ArtworkCanvas({ surface, viewSize, editor, layers, keepSource, b
     const active = gesture.current;
     if (active?.pointerId !== event.pointerId) return;
     if (useLastPoint) updateGesture(active, sourcePixel(pointerPosition(event.currentTarget, event)));
-    gesture.current = null;
-    if (active.tool !== 'select') dispatch?.({ type: 'finish' });
+    finishGesture();
   };
 
   return (

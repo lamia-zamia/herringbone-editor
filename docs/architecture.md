@@ -30,6 +30,7 @@ A containing project can own an artwork document handle and embed the same Atlas
 ## Removed — don't reintroduce
 
 - A separate artwork control row and workspace tool controls interleaved with application dock toggles.
+- Starting-tile-only Pencil and Eraser strokes. Brushes and pixel transforms share displayed-path traversal and source-tile history.
 
 ## Deployment
 

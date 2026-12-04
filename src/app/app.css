@@ -16,6 +16,7 @@ h2 {
 
 button,
 .button {
+  min-height: var(--control-height);
   font: inherit;
   color: inherit;
   padding: 4px 9px;
@@ -55,6 +56,7 @@ input[type='number'], input[type='text'], select {
 
 :root {
   color-scheme: light dark;
+  --control-height: 29px;
   --shell: light-dark(#f7f8f6, #1b1e1d);
   --panel: light-dark(#fafbf9, #202422);
   --surface: light-dark(#fff, #272c29);
@@ -149,7 +151,7 @@ input[type='number'], input[type='text'], select {
   gap: 3px;
 }
 
-.menu-anchor { position: relative; }
+
 
 .chrome-button, .dock-toggle, .workspace-actions > button {
   border-color: transparent;
@@ -166,7 +168,7 @@ input[type='number'], input[type='text'], select {
 
 .editor-workspaces { flex: none; }
 
-.workspace-switcher {
+.segmented-control {
   display: flex;
   gap: 2px;
   padding: 2px;
@@ -175,15 +177,15 @@ input[type='number'], input[type='text'], select {
   background: var(--hover);
 }
 
-.workspace-switcher button {
+.segmented-control button {
   padding: 3px 9px;
   border: 1px solid transparent;
   background: transparent;
   font-weight: 600;
 }
 
-.workspace-switcher button:not(:disabled):hover { background: var(--surface); }
-.workspace-switcher button[aria-current='page'], .workspace-switcher button[aria-pressed='true'] {
+.segmented-control button:not(:disabled):hover { background: var(--surface); }
+.segmented-control button[aria-current='page'], .segmented-control button[aria-pressed='true'] {
   border-color: var(--line);
   background: var(--active);
   color: var(--active-ink);
@@ -210,28 +212,20 @@ input[type='number'], input[type='text'], select {
 
 .editor-docks { display: flex; align-items: center; flex: none; gap: 2px; }
 
-.editor-menu {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
+.editor-menu:popover-open {
   display: grid;
   gap: 2px;
-  min-width: 172px;
+  min-width: min(172px, calc(100vw - 16px));
   padding: 5px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
-  box-shadow: 0 8px 18px var(--shadow);
 }
 
-.editor-menu button, .editor-menu a.button {
+.editor-menu :is(.menu-item, a.button) {
   display: flex;
   justify-content: space-between;
   gap: 14px;
   border: 1px solid transparent;
   text-align: left;
-  white-space: nowrap;
-  min-height: 29px;
+  min-height: var(--control-height);
 }
 
 .editor-menu a.button { box-sizing: border-box; align-items: center; text-decoration: none; }
@@ -274,8 +268,7 @@ input[type='number'], input[type='text'], select {
 .editor-layout[data-left-dock='false'] { --browser-width: 0px; }
 .editor-layout[data-right-dock='false'] { --inspector-width: 0px; }
 
-.browser,
-.inspector {
+.dock-panel {
   min-width: 0;
   min-height: 0;
   overflow: auto;
@@ -377,8 +370,8 @@ summary { cursor: pointer; }
 @media (max-width: 510px) {
   .editor-chrome { flex-wrap: wrap; }
   .editor-workspaces { order: 1; flex: 1 0 100%; }
-  .editor-workspaces .workspace-switcher { overflow-x: auto; }
-  .editor-workspaces .workspace-switcher button { flex: 1 0 auto; }
+  .editor-workspaces .segmented-control { overflow-x: auto; }
+  .editor-workspaces .segmented-control button { flex: 1 0 auto; }
 }
 
 @media (max-width: 450px) {
@@ -546,3 +539,82 @@ select[aria-invalid='true'] {
 button:disabled {
   cursor: default;
 }
+
+
+button, a.button, summary, .check-control, label:has(> input:is([type='checkbox'], [type='radio'])) {
+  user-select: none;
+}
+
+.icon-button {
+  display: inline-grid;
+  place-items: center;
+  inline-size: var(--control-height);
+  min-block-size: var(--control-height);
+  padding: 0;
+}
+
+.popup-anchor { display: inline-flex; }
+
+.ui-popup {
+  opacity: 0;
+  pointer-events: none;
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 16px);
+  margin: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px;
+  box-shadow: 0 8px 22px var(--shadow);
+}
+
+.ui-popup[data-positioned] { opacity: 1; pointer-events: auto; }
+.ui-popup:not(:popover-open) { display: none; }
+.check-control, .property-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.check-control input { margin: 0; }
+.property-row input { min-width: 0; }
+.segmented-control { flex-wrap: wrap; }
+.editor-workspaces .segmented-control { flex-wrap: nowrap; }
+
+.help-trigger { border-radius: 50%; font-weight: 650; }
+.help-popup { width: 22rem; }
+.help-popup > :first-child { margin-block-start: 0; }
+.help-popup > :last-child { margin-block-end: 0; }
+
+[data-tooltip] { position: relative; }
+[data-tooltip]:is(:hover, :focus-visible):not([aria-expanded='true'])::after {
+  position: absolute;
+  z-index: 2;
+  inset-inline-start: calc(100% + 9px);
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 4px 7px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: .75rem;
+  font-weight: 400;
+  white-space: nowrap;
+  pointer-events: none;
+  content: attr(data-tooltip);
+}
+
+.searchable-picker { display: grid; gap: 4px; min-inline-size: 0; }
+.editor-menu .searchable-picker { inline-size: min(22rem, 55vw); }
+.picker-field { display: flex; align-items: center; gap: 6px; min-inline-size: 0; }
+.picker-field input { inline-size: 100%; min-inline-size: 0; }
+.picker-inline { max-block-size: min(38dvh, 23rem); overflow: auto; border: 1px solid var(--line); border-radius: 5px; }
+.picker-popup { inline-size: 21rem; max-block-size: min(40dvh, 18rem); padding: 3px; }
+.picker-option { display: flex; align-items: center; gap: 6px; min-block-size: var(--control-height); padding: 3px 6px; box-sizing: border-box; cursor: pointer; overflow-wrap: anywhere; user-select: none; }
+.picker-option:is(:hover, [data-active='true']) { background: var(--hover); }
+.picker-option small { display: block; color: var(--quiet); }
+.picker-group { position: sticky; inset-block-start: 0; padding: 4px 8px; background: var(--surface); border-block-end: 1px solid var(--line); color: var(--quiet); font-size: .82em; font-weight: 600; }
+.field-error { color: var(--danger); }
+.field-status { color: var(--quiet); }

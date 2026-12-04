@@ -7,11 +7,11 @@ import { openExtensionSession } from './working-session';
 import './app.css';
 
 export type { ArtworkWorkspaceControls, ArtworkWorkspaceHost } from './App';
-export { WORKSPACES, WORKSPACE_DETAILS, type WorkspaceView } from './editor-preferences';
-export { AppearanceMenuItems, EditorToolbar, type RunMenuAction, type ToolbarMenu, type ToolbarMenuSelection } from './EditorToolbar';
+export { EDITOR_PREFERENCE_STORAGE_KEY, readExtensionPreferences, WORKSPACES, WORKSPACE_DETAILS, writeExtensionPreferences, type WorkspaceView } from './editor-preferences';
+export { AppearanceMenuItems, EditorToolbar, type RunMenuAction, type ToolbarMenu } from './EditorToolbar';
 export { useEditorAppearance } from './useEditorAppearance';
 export { Icon } from './Icon';
-export { usePopoverDismissal } from './usePopoverDismissal';
+export { dismissPopovers } from './Popover';
 
 /** Renders the editor into the page's #root element. Registration is static: pass every extension here once. */
 export function mountEditor(extensions: readonly EditorExtension[], menus: readonly EditorMenu[] = []) {

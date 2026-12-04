@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import type { Tileset } from '../core/tileset';
 import type { ArtworkPreviewDisplay } from '../extension-api/editor-extension';
 import { ArtworkPreview } from './ArtworkPreview';
@@ -10,7 +10,8 @@ import { placementSurface } from './map-surface';
 import { tileOutlines, tileRole } from './tile-outlines';
 import type { ArtworkEditor } from './useArtworkEditor';
 import type { useMapGeneration } from './useMapGeneration';
-import { usePopoverDismissal } from './usePopoverDismissal';
+import { Button, IconButton, NumericField } from './controls';
+import { Popover } from './Popover';
 import { readCamera, writeCamera, type Camera, type WorkingSession } from './working-session';
 import { ZoomableCanvas, type ZoomableCanvasProps } from './ZoomableCanvas';
 
@@ -39,13 +40,6 @@ export function MapView({ tileset, atlas, editor, generation, settings, extensio
   showOutlines, onShowOutlines, viewportControls, candidateStatus, onChangeSettings, selectedTileId, highlightedTileIds, onSelectTile, onOpenSource }: MapViewProps) {
   const cameraKey = extensionWorkspace ? extensionWorkspace.id + ':camera' : 'mapCamera';
   const [initialCamera] = useState(() => readCamera(workingSession.read(), cameraKey, maxMapZoom));
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const settingsAnchor = useRef<HTMLDivElement>(null);
-  const settingsButton = useRef<HTMLButtonElement>(null);
-  usePopoverDismissal(settingsAnchor, settingsOpen, (restoreFocus) => {
-    setSettingsOpen(false);
-    if (restoreFocus) settingsButton.current?.focus();
-  });
   const updateCamera = useCallback((camera: Camera | null) => writeCamera(workingSession, cameraKey, camera), [workingSession, cameraKey]);
   const { shortSide } = tileset.config;
   const { width, height } = settings;
@@ -63,19 +57,10 @@ export function MapView({ tileset, atlas, editor, generation, settings, extensio
 
   const controls = (
     <div className="map-controls">
-        <label>
-          Seed{' '}
-          <input type="number" min={0} max={MAX_SEED} value={settings.seed} onChange={(event) => changeNumber('seed', event.target.valueAsNumber, 0, MAX_SEED)} />
-        </label>
-        <button onClick={() => onChangeSettings({ ...settings, seed: Math.floor(Math.random() * (MAX_SEED + 1)) })}>New seed</button>
-        <label>
-          Width{' '}
-          <input type="number" min={1} max={sizeLimit} value={settings.width} onChange={(event) => changeNumber('width', event.target.valueAsNumber, 1, sizeLimit)} />
-        </label>
-        <label>
-          Height{' '}
-          <input type="number" min={1} max={sizeLimit} value={settings.height} onChange={(event) => changeNumber('height', event.target.valueAsNumber, 1, sizeLimit)} />
-        </label>
+        <NumericField label="Seed" min={0} max={MAX_SEED} value={settings.seed} onChange={(event) => changeNumber('seed', event.target.valueAsNumber, 0, MAX_SEED)} />
+        <Button onClick={() => onChangeSettings({ ...settings, seed: Math.floor(Math.random() * (MAX_SEED + 1)) })}>New seed</Button>
+        <NumericField label="Width" min={1} max={sizeLimit} value={settings.width} onChange={(event) => changeNumber('width', event.target.valueAsNumber, 1, sizeLimit)} />
+        <NumericField label="Height" min={1} max={sizeLimit} value={settings.height} onChange={(event) => changeNumber('height', event.target.valueAsNumber, 1, sizeLimit)} />
     </div>
   );
 
@@ -92,14 +77,10 @@ export function MapView({ tileset, atlas, editor, generation, settings, extensio
         {...viewportInputs}
         controls={<>
           {viewportControls}
-          {generationControls && <div className="menu-anchor map-settings-menu" ref={settingsAnchor}>
-            <button type="button" ref={settingsButton} aria-expanded={settingsOpen}
-              onClick={() => setSettingsOpen(!settingsOpen)}>Map settings</button>
-            {settingsOpen && <div className="editor-menu">{generationControls}</div>}
-          </div>}
-          {!display?.readOnly && <button type="button" className="viewport-icon-button" aria-label="Open in Atlas"
+          {generationControls && <Popover trigger="Map settings" className="map-settings-panel">{generationControls}</Popover>}
+          {!display?.readOnly && <IconButton className="viewport-icon-button" label="Open in Atlas"
             title={selectedTileId ? 'Open ' + selectedTileId + ' in Atlas' : 'Open source tile in Atlas'} disabled={!selectedTileId || !shownSurface}
-            onClick={() => { if (selectedTileId) onOpenSource(selectedTileId); }}><Icon name="blocks" /></button>}
+            onClick={() => { if (selectedTileId) onOpenSource(selectedTileId); }}><Icon name="blocks" /></IconButton>}
         </>}
         editor={editor}
         label={extensionWorkspace ? extensionWorkspace.label + ' artwork' : 'Generated map artwork'}

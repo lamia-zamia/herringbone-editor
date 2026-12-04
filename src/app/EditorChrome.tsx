@@ -1,7 +1,8 @@
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useRef, type ReactNode } from 'react';
 import type { EditorMenu } from '../extension-api/editor-extension';
 import type { Theme, WorkspaceView } from './editor-preferences';
-import { AppearanceMenuItems, EditorToolbar, type RunMenuAction, type ToolbarMenu } from './EditorToolbar';
+import { AppearanceMenuItems, EditorToolbar, type ToolbarMenu } from './EditorToolbar';
+import { dismissPopovers, MenuItem } from './Popover';
 import { errorText } from './extension-host';
 import type { ArtworkEditor } from './useArtworkEditor';
 
@@ -35,14 +36,13 @@ export function EditorChrome({
   onOpen, onNew, onSave, onExport, onRestore, onWorkspace, onTheme, onMenuError,
 }: EditorChromeProps) {
   const latestMenuAction = useRef(0);
-  const menuSelection = useState<string | null>(null);
 
   const fileShortcut = useEffectEvent((event: globalThis.KeyboardEvent) => {
     if (event.defaultPrevented || document.querySelector('dialog[open]') || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
     const key = event.key.toLowerCase();
     if (key === 'o' || (key === 's' && hasDocument)) {
       event.preventDefault();
-      menuSelection[1](null);
+      dismissPopovers();
       if (key === 'o') onOpen();
       else onSave();
     }
@@ -56,22 +56,22 @@ export function EditorChrome({
 
 
   const toolbarMenus: ToolbarMenu[] = [
-    { id: 'file', label: 'File', contents: (run) => <>
-      <button type="button" onClick={() => run(onNew)}>New tileset…</button>
-      <button type="button" onClick={() => run(onOpen)}>Open… <kbd>Ctrl+O</kbd></button>
-      {canRestore && <button type="button" onClick={() => run(onRestore)}>Restore last session</button>}
+    { id: 'file', label: 'File', contents: () => <>
+      <MenuItem onClick={onNew}>New tileset…</MenuItem>
+      <MenuItem onClick={onOpen}>Open… <kbd>Ctrl+O</kbd></MenuItem>
+      {canRestore && <MenuItem onClick={onRestore}>Restore last session</MenuItem>}
       <hr />
-      <button type="button" disabled={!canSave} onClick={() => run(onSave)}>Save project… <kbd>Ctrl+S</kbd></button>
-      <button type="button" disabled={!canExport} onClick={() => run(onExport)}>Export PNG…</button>
+      <MenuItem disabled={!canSave} onClick={onSave}>Save project… <kbd>Ctrl+S</kbd></MenuItem>
+      <MenuItem disabled={!canExport} onClick={onExport}>Export PNG…</MenuItem>
     </> },
-    { id: 'edit', label: 'Edit', contents: (run) => <ArtworkEditMenuItems editor={editor} hasDocument={hasDocument} run={run} /> },
-    { id: 'view', label: 'View', contents: (run) => <>
-      <AppearanceMenuItems theme={theme} onTheme={onTheme} run={run} />
+    { id: 'edit', label: 'Edit', contents: () => <ArtworkEditMenuItems editor={editor} hasDocument={hasDocument} hasSelection={Boolean(editor.selection)} /> },
+    { id: 'view', label: 'View', contents: () => <>
+      <AppearanceMenuItems theme={theme} onTheme={onTheme} />
     </> },
     ...menus.map(({ id, label, actions }): ToolbarMenu => ({
       id: 'extension-' + id, label,
-      contents: (run) => actions.map(({ label: actionLabel, run: runAction }) => (
-        <button type="button" key={actionLabel} onClick={() => run(() => {
+      contents: () => actions.map(({ label: actionLabel, run: runAction }) => (
+        <MenuItem key={actionLabel} onClick={() => {
           const actionNumber = ++latestMenuAction.current;
           onMenuError(null);
           void Promise.resolve().then(runAction).catch((error: unknown) => {
@@ -79,7 +79,7 @@ export function EditorChrome({
               onMenuError('Menu "' + label + '" action "' + actionLabel + '" failed. ' + errorText(error));
             }
           });
-        })}>{actionLabel}</button>
+        }}>{actionLabel}</MenuItem>
       )),
     })),
     { id: 'help', label: 'Help', contents: (run) => <>
@@ -91,19 +91,19 @@ export function EditorChrome({
     </> },
   ];
 
-  return <EditorToolbar title="Herringbone Wang Tile Editor" fileName={fileName} dirty={dirty}
+  return <EditorToolbar title="Herringbone Wang Tile Editor" fileName={fileName} dirty={dirty} popupScope={editor.session?.id}
     workspace={workspace} workspaces={workspaces.map((item) => ({ ...item, disabled: !hasDocument }))}
-    onWorkspace={onWorkspace} menus={toolbarMenus} menuSelection={menuSelection} docks={docks} />;
+    onWorkspace={onWorkspace} menus={toolbarMenus} docks={docks} />;
 }
 
-export function ArtworkEditMenuItems({ editor, hasDocument, run }: {
-  editor: ArtworkEditor; hasDocument: boolean; run: RunMenuAction;
+export function ArtworkEditMenuItems({ editor, hasDocument, hasSelection }: {
+  editor: Pick<ArtworkEditor, 'canUndo' | 'canRedo' | 'dispatch' | 'swapColours'>; hasDocument: boolean; hasSelection: boolean;
 }) {
   return <>
-    <button type="button" disabled={!editor.canUndo} onClick={() => run(() => editor.dispatch({ type: 'undo' }))}>Undo <kbd>Ctrl+Z</kbd></button>
-    <button type="button" disabled={!editor.canRedo} onClick={() => run(() => editor.dispatch({ type: 'redo' }))}>Redo <kbd>Ctrl+Shift+Z</kbd></button>
-    <button type="button" disabled={!editor.selection} onClick={() => run(() => editor.dispatch({ type: 'select', selection: null }))}>Clear selection <kbd>Esc</kbd></button>
+    <MenuItem disabled={!editor.canUndo} onClick={() => editor.dispatch({ type: 'undo' })}>Undo <kbd>Ctrl+Z</kbd></MenuItem>
+    <MenuItem disabled={!editor.canRedo} onClick={() => editor.dispatch({ type: 'redo' })}>Redo <kbd>Ctrl+Shift+Z</kbd></MenuItem>
+    <MenuItem disabled={!hasSelection} onClick={() => editor.dispatch({ type: 'select', selection: null })}>Clear selection <kbd>Esc</kbd></MenuItem>
     <hr />
-    <button type="button" disabled={!hasDocument} onClick={() => run(editor.swapColours)}>Swap colors <kbd>X</kbd></button>
+    <MenuItem disabled={!hasDocument} onClick={editor.swapColours}>Swap colors <kbd>X</kbd></MenuItem>
   </>;
 }
