@@ -2,6 +2,8 @@
 
 The editor is a React application built with Vite. Its format and generation code also runs without a browser.
 
+Versions of compiled dependencies must come from pinned open-source revisions, with compatible licenses and reproducible local builds. Vite bundles all executable dependencies for the static site. Computational kernels and their buffer interfaces stay independent of React, the DOM, Canvas and browser storage. The [performance report](performance.md) records the current backend decision.
+
 - `src/core` defines tilesets, RGBA images, connector geometry and contact validation.
 - `src/png` checks and decodes PNGs into straight RGBA8 samples.
 - `src/format-stb` handles atlas headers, slot order, imports and exports. See the [atlas format](format.md).
@@ -16,6 +18,10 @@ ESLint checks import boundaries. `tsconfig.pure.json` checks the browser-indepen
 A tileset keeps its source atlas and each tile's original rectangle. Draft assignments describe target slots separately, and artwork edits are keyed by stable tile IDs. Rebuilding moves artwork into canonical slots and preserves existing IDs. IDs for blank tiles are never reused, including after undo. Atlas uses a single viewport for source artwork tools and target slot overlays. Target slots can extend beyond the artwork without allocating a larger source pixel buffer.
 
 The artwork buffers hold straight RGBA8 samples. The editor reads and exports those buffers directly. Canvas displays them, including repeated instances of a source tile. The map worker computes placements from the connector assignments, seed and size without transferring edited artwork. The Map viewport uses source pixels for its camera and artwork tools. It caps zoom at 128 screen pixels per source pixel independently of the map dimensions. Zoom scales the displayed canvas through CSS while the canvas buffer keeps its source dimensions. Extensions can draw positioned raster layers at other resolutions in the same viewport and request data for the visible rectangle. Preview sources expose artwork differences between snapshots of the same layout so derived previews can update every instance of an edited tile without composing the whole map.
+
+The map generator holds its labels in one byte per padded lattice cell in corner mode and two bytes per cell in edge mode. Its one-million-cell limit bounds this storage at 1 or 2 MB. Candidate buckets and the lattice belong to a single call. The browser clones ordered placement records into the caller and terminates the worker after delivery or supersession. Successful generator output needs no second contact scan. The public validator still checks externally supplied layouts.
+
+The standalone PNG exporter composes the click-time document revision and transfers one owned atlas buffer to the encoder worker. Composition already owns its output when it rebuilds or applies edits. Unchanged export copies the borrowed source atlas before transfer. The worker returns a PNG blob. Replacement exports, document replacement and unmount terminate pending encoders, releasing transferred storage without detaching authored pixels.
 
 ## Project state and recovery
 

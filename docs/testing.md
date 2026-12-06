@@ -43,3 +43,7 @@ HERRINGBONE_REFERENCE_MANIFEST=/path/to/wang-template-manifest.json
 ```
 
 The manifest uses `schema_version: 1` and a `templates` array of [extractor reports](../tests/reference-report.ts). Each report points to the source PNG and includes the decoded header, layout, connector positions, tile bounds and assignments, and payload colour counts. Keep the manifest and source PNGs outside the repository.
+
+## Performance
+
+Run `node benchmarks/core.mjs` with Node 24. Set `HERRINGBONE_REFERENCE_MANIFEST` in the process environment to add the local corpus. Run `npm run build` and `npx playwright test -c benchmarks/browser.config.ts` for the synthetic Chromium workflows. The [performance report](performance.md) describes the workloads, memory measurements and comparisons.

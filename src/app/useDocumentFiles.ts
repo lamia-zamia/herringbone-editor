@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Diagnostic } from '../core/diagnostic';
 import type { TilesetConfig } from '../core/tileset';
 import type { EditorExtension } from '../extension-api/editor-extension';
-import { createAtlasTemplate, exportDraftPng, openDraft } from '../format-stb/atlas-draft';
-import { encodeProject, openDocumentSession, projectSnapshot } from './document-file-state';
+import { createAtlasTemplate, openDraft } from '../format-stb/atlas-draft';
+import { encodePng, encodeProject, openDocumentSession, projectSnapshot } from './document-file-state';
 import { isDirty, type DocumentSession, type DocumentStore } from './document-state';
 import { writeExtensionData, type ExtensionData } from './extension-host';
 import { importDocument } from './import-document';
@@ -32,6 +32,7 @@ export function useDocumentFiles(extensions: readonly EditorExtension[], store: 
   const [fileError, setFileError] = useState<string | null>(null);
   const opening = useRef<AbortController | null>(null);
   const saving = useRef<AbortController | null>(null);
+  const exporting = useRef<AbortController | null>(null);
   const recoverySource = useRef<{ documentId: string; release: () => void } | null>(null);
   const workingSession = useRef<WorkingSession | null>(null);
   const extensionState = session?.current.extensionState;
@@ -53,6 +54,7 @@ export function useDocumentFiles(extensions: readonly EditorExtension[], store: 
   useEffect(() => () => {
     opening.current?.abort();
     saving.current?.abort();
+    exporting.current?.abort();
     recoverySource.current?.release();
     recoverySource.current = null;
   }, []);
@@ -90,6 +92,7 @@ export function useDocumentFiles(extensions: readonly EditorExtension[], store: 
     }
     signal.throwIfAborted();
     saving.current?.abort();
+    exporting.current?.abort();
     const working = openWorkingSession(id, recovery?.entry.id);
     workingSession.current = working;
     recoverySource.current?.release();
@@ -169,15 +172,21 @@ export function useDocumentFiles(extensions: readonly EditorExtension[], store: 
     }
   };
 
-  const exportPng = () => {
+  const exportPng = async () => {
     const active = store.getState().session;
     if (!active) return;
+    exporting.current?.abort();
+    const request = new AbortController();
+    exporting.current = request;
     try {
-      const bytes = exportDraftPng(active.current.draft, active.current.artwork);
-      download(active.fileName.replace(/\.png$/i, '') + '-edited.png', new Blob([Uint8Array.from(bytes)], { type: 'image/png' }));
+      const blob = await encodePng(active.current, request.signal);
+      request.signal.throwIfAborted();
+      download(active.fileName.replace(/\.png$/i, '') + '-edited.png', blob);
       setFileError(null);
     } catch (error) {
-      setFileError('PNG export failed. ' + String(error));
+      if (!request.signal.aborted) setFileError('PNG export failed. ' + String(error));
+    } finally {
+      if (exporting.current === request) exporting.current = null;
     }
   };
 

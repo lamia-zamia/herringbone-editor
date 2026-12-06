@@ -1,10 +1,9 @@
-import { SLOT_NAMES, slotLabelCounts } from '../core/connectors';
+import { SLOT_NAMES, slotLabelCounts, slotLayout } from '../core/connectors';
 import type { Diagnostic } from '../core/diagnostic';
-import { fixedLabelsAt, fixTileLabels, type FixedLabels, type LabelField } from '../core/label-field';
-import { latticePointKey, MAX_PLACEMENT_COUNT, type Placement } from '../core/placement';
+import { MAX_PLACEMENT_COUNT, type Placement } from '../core/placement';
 import { imageDimensionsFitBudget } from '../core/rgba-image';
 import {
-  isBoundedTileList, isTileConstraints, SLOT_INDICES, validateConfig,
+  isBoundedTileList, isTileConstraints, mapSlots, SLOT_INDICES, validateConfig,
   type Orientation, type TileConstraints, type TilesetConfig, type TilesetConstraints,
 } from '../core/tileset';
 
@@ -25,6 +24,7 @@ export type RandomSource = () => number;
 
 const LABEL_BITS = 5;
 const LABEL_MASK = (1 << LABEL_BITS) - 1;
+const UNASSIGNED_LABEL = 255;
 class InvalidRandomSource extends Error {}
 
 function candidateIndex(tiles: readonly TileConstraints[]) {
@@ -34,16 +34,7 @@ function candidateIndex(tiles: readonly TileConstraints[]) {
     const packed = SLOT_INDICES.reduce<number>((key, slot) => key | (tile.labels[slot] << (slot * LABEL_BITS)), 0);
     byOrientation[tile.orientation].push({ tile, packed });
   }
-  return (orientation: Orientation, fixed: FixedLabels): readonly TileConstraints[] => {
-    let mask = 0;
-    let key = 0;
-    for (const slot of SLOT_INDICES) {
-      const label = fixed[slot];
-      if (label === undefined) continue;
-      mask |= LABEL_MASK << (slot * LABEL_BITS);
-      key |= label << (slot * LABEL_BITS);
-    }
-
+  return (orientation: Orientation, mask: number, key: number): readonly TileConstraints[] => {
     // Index fixed-slot patterns on demand and keep tiles in insertion order.
     let buckets = indexes[orientation].get(mask);
     if (!buckets) {
@@ -119,24 +110,47 @@ function choosePlacements(tileset: TilesetConstraints, size: MapSize, columns: n
   const { config } = tileset;
   const { mode, shortSide } = config;
   const lookup = candidateIndex(tileset.tiles);
-  const labels: LabelField = config.mode === 'corner'
+  const cells = columns * rows;
+  const labels = config.mode === 'corner'
     ? cornerField(config.labelCounts, columns, rows, random)
-    : new Map();
+    : new DataView(new Uint8Array(2 * cells).fill(UNASSIGNED_LABEL).buffer);
+  const slotOffsets = (orientation: Orientation) => {
+    const geometry = slotLayout(mode, orientation);
+    return mapSlots((slot) => {
+      const [x, y] = geometry[slot].position;
+      // Edge planes store horizontal then vertical edges, indexed by their start vertex.
+      return Math.floor(y) * columns + Math.floor(x) + (Number.isInteger(y) ? 0 : cells);
+    });
+  };
+  const offsets = { H: slotOffsets('H'), V: slotOffsets('V') };
   const placements: Placement[] = [];
 
   const place = (orientation: Orientation, x: number, y: number): Diagnostic | null => {
-    const fixed = fixedLabelsAt(labels, mode, orientation, x, y);
-    const candidates = lookup(orientation, fixed);
+    // STB pads the lattice by two cells on the top and left; every drawn slot fits.
+    const origin = (y + 2) * columns + x + 2;
+    const slots = offsets[orientation];
+    let mask = 0;
+    let key = 0;
+    for (const slot of SLOT_INDICES) {
+      const label = labels.getUint8(origin + slots[slot]);
+      if (label === UNASSIGNED_LABEL) continue;
+      mask |= LABEL_MASK << (slot * LABEL_BITS);
+      key |= label << (slot * LABEL_BITS);
+    }
+    const candidates = lookup(orientation, mask, key);
     const tile = candidates.length === 0 ? undefined : candidates[random() % candidates.length];
     if (!tile) {
-      const wanted = SLOT_INDICES.map((slot) => `${SLOT_NAMES[slot]}=${fixed[slot] ?? 'any'}`).join(' ');
+      const wanted = SLOT_INDICES.map((slot) => {
+        const label = labels.getUint8(origin + slots[slot]);
+        return `${SLOT_NAMES[slot]}=${label === UNASSIGNED_LABEL ? 'any' : label}`;
+      }).join(' ');
       return {
         severity: 'error',
         code: 'generation.no-matching-tile',
         message: `No ${orientation} tile has ${wanted}, needed at pixel (${x * shortSide}, ${y * shortSide}). Generation stopped there.`,
       };
     }
-    fixTileLabels(labels, mode, tile, x, y);
+    for (const slot of SLOT_INDICES) labels.setUint8(origin + slots[slot], tile.labels[slot]);
     placements.push({ tileId: tile.id, x, y });
     return null;
   };
@@ -155,7 +169,7 @@ function choosePlacements(tileset: TilesetConstraints, size: MapSize, columns: n
 }
 
 /** Upstream's corner grid: cell [j][i] is lattice vertex (i-2, j-2), filled and de-repeated before any tile is chosen. */
-function cornerField(labelCounts: Extract<TilesetConfig, { mode: 'corner' }>['labelCounts'], columns: number, rows: number, random: RandomSource): LabelField {
+function cornerField(labelCounts: Extract<TilesetConfig, { mode: 'corner' }>['labelCounts'], columns: number, rows: number, random: RandomSource): DataView {
   const countAt = (column: number, row: number) => {
     const family = (column - row + 1) & 3;
     switch (family) {
@@ -190,9 +204,5 @@ function cornerField(labelCounts: Extract<TilesetConfig, { mode: 'corner' }>['la
       }
     }
   }
-  const field: LabelField = new Map();
-  for (let j = 0; j < rows; j++) {
-    for (let i = 0; i < columns; i++) field.set(latticePointKey(i - 2, j - 2), valueAt(i, j));
-  }
-  return field;
+  return cells;
 }

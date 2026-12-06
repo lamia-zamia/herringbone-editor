@@ -13,9 +13,11 @@ export interface MapGenerationRequest {
 }
 
 self.onmessage = ({ data: { tileset, settings } }: MessageEvent<MapGenerationRequest>) => {
-  const { placements, diagnostics } = generateMap(tileset, settings, mulberry32(settings.seed));
-  self.postMessage({
-    placements,
-    diagnostics: [...diagnostics, ...validatePlacements(tileset, placements)],
-  } satisfies GenerationResult);
+  const result = generateMap(tileset, settings, mulberry32(settings.seed));
+  // The generator checks labels while placing tiles on the family-aligned lattice.
+  const reply: GenerationResult = result.diagnostics.length === 0 ? result : {
+    placements: result.placements,
+    diagnostics: [...result.diagnostics, ...validatePlacements(tileset, result.placements)],
+  };
+  self.postMessage(reply);
 };

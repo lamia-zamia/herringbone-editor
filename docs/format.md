@@ -125,7 +125,7 @@ Decoding uses [fast-png](https://github.com/image-js/fast-png) through `src/png/
 - The codec reports unsupported samples, including 16-bit images, greyscale below 8 bits and packed indexed Adam7 images. Non-interlaced palettes at 1, 2, 4 or 8 bits are supported.
 - Colour profile and gamma information never changes the stored RGBA samples. Browser imports run in a cancellable worker.
 
-Unchanged-layout export starts from the imported atlas's RGBA8 samples and replaces only edited tile rectangles. The resulting PNG preserves decoded samples for the header, guides, gutters, padding, and unedited artwork, including RGB under zero alpha. It uses RGBA8 encoding and omits the original palette encoding and ancillary chunks such as colour profiles, gamma, and text.
+Unchanged-layout export starts from the imported atlas's RGBA8 samples and replaces only edited tile rectangles. The resulting PNG preserves decoded samples for the header, guides, gutters, padding, and unedited artwork, including RGB under zero alpha. It uses RGBA8 encoding and omits the original palette encoding and ancillary chunks such as colour profiles, gamma, and text. The standalone document flow encodes in a worker using an owned snapshot. The pure PNG and atlas functions remain synchronous.
 
 Canvas is used only for display. Browser decoding may apply colour profiles, and canvas premultiplies alpha, which changes RGBA samples read back from it.
 
@@ -162,6 +162,8 @@ All 24 entries fit one mapping onto the lattice: `c[Y][X]` is vertex `(X-2, Y-2)
 4. Write its six labels back into the cells.
 
 The editor builds ordered candidate buckets for the encountered patterns of fixed slots. Each lookup returns the same sequence as the upstream scan and consumes one random draw on success. The editor uses equal tile weights.
+
+The padded corner lattice is stored directly in a byte grid. Edge mode has two byte planes, one for horizontal edges and one for vertical edges, indexed by the edge's starting vertex. The generator derives the six offsets for each orientation from the shared slot geometry. Byte value 255 represents an unassigned edge, outside the label domain of 0–31.
 
 **Corner field:** every cell `c[j][i]` for `j < ymax`, `i < xmax` gets `RAND() % C[(i-j+1) & 3]` before any tile is chosen. Repetition reduction then runs unless `STB_HBWANG_NO_REPITITION_REDUCTION` (upstream's spelling) is defined.
 

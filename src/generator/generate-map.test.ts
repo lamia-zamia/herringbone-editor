@@ -109,6 +109,31 @@ describe('generateMap determinism', () => {
   });
 });
 
+describe('generateMap at the padded lattice boundaries', () => {
+  const configs: TilesetConfig[] = [
+    { ...cornerConfig, shortSide: 1, labelCounts: [1, 1, 1, 1] },
+    { ...edgeConfig, shortSide: 1, labelCounts: [1, 1, 1, 1, 1, 1] },
+  ];
+
+  for (const config of configs) {
+    const set = syntheticTileset(config);
+    for (const size of [{ width: 8192, height: 3 }, { width: 3, height: 8192 }]) {
+      it(`${config.mode} ${size.width}×${size.height} preserves coverage and RNG consumption`, () => {
+        let draws = 0;
+        const { placements, diagnostics } = generateMap(set, size, () => {
+          draws++;
+          return Number.MAX_SAFE_INTEGER;
+        });
+        const initialDraws = config.mode === 'corner' ? (size.width + 6) * (size.height + 6) : 0;
+        expect(diagnostics).toEqual([]);
+        expect(validatePlacements(set, placements)).toEqual([]);
+        expect(coverageCounts(set, placements, size)).toEqual(new Set([1]));
+        expect(draws).toBe(initialDraws + placements.length);
+      });
+    }
+  }
+});
+
 describe('generateMap on incomplete tilesets', () => {
   const size = { width: 64, height: 48 };
 

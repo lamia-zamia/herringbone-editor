@@ -1,4 +1,5 @@
 import type { EditorExtension } from '../extension-api/editor-extension';
+import { draftImage } from '../format-stb/atlas-draft';
 import { EMPTY_ARTWORK, type DocumentSession } from './document-state';
 import { readExtensionData, type ExtensionData } from './extension-host';
 import { prepareProjectSerialization, type ProjectDocument, type ProjectSnapshot } from './project-file';
@@ -26,5 +27,15 @@ export function encodeProject(snapshot: ProjectSnapshot, signal: AbortSignal): P
   return requestWorker(
     () => new Worker(new URL('./save-project.worker.ts', import.meta.url), { type: 'module' }),
     prepareProjectSerialization(snapshot), signal, 'project save',
+  );
+}
+
+export function encodePng({ draft, artwork }: DocumentSession['current'], signal: AbortSignal): Promise<Blob> {
+  const image = draftImage(draft, artwork);
+  // An unchanged export can borrow the document's atlas. Transfer only an owned snapshot.
+  const pixels = image === draft.base.sourceAtlas ? Uint8Array.from(image.pixels) : image.pixels;
+  return requestWorker(
+    () => new Worker(new URL('./export-png.worker.ts', import.meta.url), { type: 'module' }),
+    { ...image, pixels }, signal, 'PNG export', [pixels.buffer],
   );
 }

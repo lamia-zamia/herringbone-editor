@@ -105,6 +105,40 @@ test('opens an atlas, generates a map in the worker and exports exact samples', 
   expect(errors).toEqual([]);
 });
 
+test('a newer PNG export cancels the pending encoder and leaves the source available', async ({ page }) => {
+  await page.addInitScript(() => {
+    const send = Worker.prototype.postMessage;
+    const terminate = Worker.prototype.terminate;
+    const paused = new Set<Worker>();
+    Worker.prototype.postMessage = function (this: Worker, message: unknown, options?: Transferable[] | StructuredSerializeOptions) {
+      if (message && typeof message === 'object' && 'pixels' in message && message.pixels instanceof Uint8Array && paused.size === 0) {
+        paused.add(this);
+        const transferred = !Array.isArray(options) && options?.transfer?.[0] === message.pixels.buffer;
+        document.documentElement.dataset.exportPaused = String(transferred);
+        return;
+      }
+      Reflect.apply(send, this, [message, options]);
+    };
+    Worker.prototype.terminate = function (this: Worker) {
+      if (paused.has(this)) document.documentElement.dataset.exportCanceled = 'true';
+      terminate.call(this);
+    };
+  });
+  await page.goto('./');
+  await openFile(page, cornerFull);
+  const file = page.getByRole('button', { name: 'File', exact: true });
+  const exportPng = page.getByRole('button', { name: 'Export PNG…' });
+  await file.click();
+  await exportPng.click();
+  await expect(page.locator('html')).toHaveAttribute('data-export-paused', 'true');
+
+  await file.click();
+  const [download] = await Promise.all([page.waitForEvent('download'), exportPng.click()]);
+  await expect(page.locator('html')).toHaveAttribute('data-export-canceled', 'true');
+  const exported = decodePng(readFileSync(await download.path()));
+  expect(createHash('sha256').update(exported.pixels).digest('hex')).toBe(cornerFullSamples);
+});
+
 test('browses tile ranges and follows a tile selected from the atlas', async ({ page }) => {
   await page.goto('./');
   const atlas = await openFile(page, cornerFull);

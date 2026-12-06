@@ -5,6 +5,7 @@ export function requestWorker<Request, Result>(
   request: Request,
   signal: AbortSignal,
   operation: string,
+  transfer: Transferable[] = [],
 ): Promise<Result> {
   return new Promise((resolve, reject) => {
     signal.throwIfAborted();
@@ -33,7 +34,7 @@ export function requestWorker<Request, Result>(
     };
     worker.onmessageerror = () => fail(new Error(`The ${operation} result could not be read.`));
     try {
-      worker.postMessage(request);
+      worker.postMessage(request, { transfer });
     } catch (error) {
       fail(error);
     }
